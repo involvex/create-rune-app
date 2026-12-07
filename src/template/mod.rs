@@ -1,0 +1,56 @@
+//! Rendered file contents for a new Rune workspace.
+
+mod android;
+mod app;
+mod desktop;
+mod docs;
+mod workspace;
+mod xtask;
+
+pub use android::android_manifest;
+pub use app::{app_cargo_toml, app_lib_rs, app_view_rs};
+pub use desktop::{desktop_cargo_toml, desktop_main_rs};
+pub use docs::{agents_md, gitignore, project_readme};
+pub use workspace::{root_cargo_toml, rune_toml};
+pub use xtask::{xtask_cargo_toml, xtask_main_rs};
+
+use crate::args::{Options, Platform};
+use crate::name::{display_title, lib_stem};
+use crate::pins::{ResolvedPins, RuneSource};
+
+#[derive(Debug, Clone)]
+pub struct ProjectCtx<'a> {
+    pub opts: &'a Options,
+    pub pins: &'a ResolvedPins,
+    pub title: String,
+    pub lib_stem: String,
+    pub has_desktop: bool,
+    pub has_android: bool,
+}
+
+impl<'a> ProjectCtx<'a> {
+    pub fn new(opts: &'a Options, pins: &'a ResolvedPins) -> Self {
+        Self {
+            opts,
+            pins,
+            title: display_title(&opts.name),
+            lib_stem: lib_stem(&opts.name),
+            has_desktop: opts.platforms.contains(&Platform::Desktop),
+            has_android: opts.platforms.contains(&Platform::Android),
+        }
+    }
+
+    pub fn git_spec(&self) -> Option<(String, String)> {
+        match &self.pins.source {
+            RuneSource::Git { url, rev } => Some((url.clone(), rev.clone())),
+            RuneSource::LocalPath(_) => None,
+        }
+    }
+
+    pub fn path_root(&self) -> Option<String> {
+        match &self.pins.source {
+            RuneSource::LocalPath(p) => Some(p.to_string_lossy().replace('\\', "/")),
+            RuneSource::Git { .. } => None,
+        }
+    }
+}

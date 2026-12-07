@@ -1,0 +1,206 @@
+//! Offline scaffold integration tests (no network, no full Rune compile).
+
+use std::fs;
+use std::path::PathBuf;
+
+use create_rune_app::args::{Options, Platform};
+use create_rune_app::name::{default_identifier, validate_identifier, validate_package_name};
+use create_rune_app::pins::{FALLBACK_PATCHES, ResolvedPins, RuneSource, patches_from_manifest};
+use create_rune_app::skills::SkillId;
+use create_rune_app::template::{self, ProjectCtx};
+
+fn pins_fixture() -> ResolvedPins {
+    ResolvedPins {
+        source: RuneSource::Git {
+            url: "https://github.com/anomalyco/rune".into(),
+            rev: "abcdef0123456789abcdef0123456789abcdef01".into(),
+        },
+        patches: FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect(),
+    }
+}
+
+fn opts(platforms: Vec<Platform>, skills: Vec<SkillId>) -> Options {
+    Options {
+        target: PathBuf::from("demo-app"),
+        name: "demo-app".into(),
+        identifier: "com.example.demo_app".into(),
+        platforms,
+        skills,
+        git: None,
+        rev: None,
+        rune_path: None,
+        force: false,
+        no_git: true,
+        no_lockfile: true,
+    }
+}
+
+fn write_tree(root: &std::path::Path, ctx: &ProjectCtx<'_>) {
+    fs::create_dir_all(root.join("crates/app/src")).unwrap();
+    fs::write(root.join("Cargo.toml"), template::root_cargo_toml(ctx)).unwrap();
+    fs::write(root.join("rune.toml"), template::rune_toml(ctx)).unwrap();
+    fs::write(
+        root.join("crates/app/Cargo.toml"),
+        template::app_cargo_toml(ctx),
+    )
+    .unwrap();
+    fs::write(root.join("crates/app/src/lib.rs"), template::app_lib_rs(ctx)).unwrap();
+    fs::write(
+        root.join("crates/app/src/view.rs"),
+        template::app_view_rs(ctx),
+    )
+    .unwrap();
+    fs::write(root.join("README.md"), template::project_readme(ctx)).unwrap();
+    fs::write(root.join("AGENTS.md"), template::agents_md(ctx)).unwrap();
+
+    if ctx.has_desktop {
+        fs::create_dir_all(root.join("crates/desktop/src")).unwrap();
+        fs::write(
+            root.join("crates/desktop/Cargo.toml"),
+            template::desktop_cargo_toml(ctx),
+        )
+        .unwrap();
+        fs::write(
+            root.join("crates/desktop/src/main.rs"),
+            template::desktop_main_rs(ctx),
+        )
+        .unwrap();
+    }
+    if ctx.has_android {
+        fs::create_dir_all(root.join("mobile/android")).unwrap();
+        fs::create_dir_all(root.join("xtask/src")).unwrap();
+        fs::create_dir_all(root.join(".cargo")).unwrap();
+        fs::write(
+            root.join("mobile/android/AndroidManifest.xml"),
+            template::android_manifest(ctx),
+        )
+        .unwrap();
+        fs::write(
+            root.join("xtask/Cargo.toml"),
+            template::xtask_cargo_toml(ctx),
+        )
+        .unwrap();
+        fs::write(root.join("xtask/src/main.rs"), template::xtask_main_rs(ctx)).unwrap();
+        fs::write(
+            root.join(".cargo/config.toml"),
+            "[alias]\nxtask = \"run --package xtask --\"\n",
+        )
+        .unwrap();
+    }
+    for skill in &ctx.opts.skills {
+        let dir = root.join(".agents/skills").join(skill.as_str());
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("SKILL.md"), skill.markdown()).unwrap();
+    }
+}
+
+#[test]
+fn package_and_identifier_validation() {
+    assert!(validate_package_name("demo-app").is_ok());
+    assert!(validate_package_name("match").is_err());
+    assert!(validate_identifier("com.example.demo_app").is_ok());
+    assert_eq!(default_identifier("demo-app"), "com.example.demo_app");
+}
+
+#[test]
+fn workspace_manifest_shares_one_rev() {
+    let pins = pins_fixture();
+    let opts = opts(vec![Platform::Desktop], vec![]);
+    let ctx = ProjectCtx::new(&opts, &pins);
+    let toml = template::root_cargo_toml(&ctx);
+    assert!(toml.contains("rev = \"abcdef0123456789abcdef0123456789abcdef01\""));
+    assert!(toml.contains("rune = { git"));
+    assert!(toml.contains("rune-kit = { git"));
+    assert!(toml.contains("rune-theme-opencode = { git"));
+    for patch in FALLBACK_PATCHES {
+        assert!(
+            toml.contains(&format!("{patch} = {{ git")),
+            "missing patch {patch}"
+        );
+    }
+    let count = toml.matches("abcdef0123456789abcdef0123456789abcdef01").count();
+    assert!(count >= 3 + FALLBACK_PATCHES.len());
+}
+
+#[test]
+fn android_manifest_theme_and_lib_name() {
+    let pins = pins_fixture();
+    let opts = opts(
+        vec![Platform::Desktop, Platform::Android],
+        vec![SkillId::RuneAndroid],
+    );
+    let ctx = ProjectCtx::new(&opts, &pins);
+    let manifest = template::android_manifest(&ctx);
+    assert!(manifest.contains(
+        r#"android:theme="@android:style/Theme.DeviceDefault.NoActionBar""#
+    ));
+    assert!(manifest.contains(r#"android:windowSoftInputMode="adjustNothing""#));
+    assert!(manifest.contains(r#"android:value="demo_app""#));
+    assert!(manifest.contains("com.example.demo_app.rune.clipboard"));
+    assert!(manifest.contains(r#"android:launchMode="singleTask""#));
+}
+
+#[test]
+fn desktop_only_omits_android_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let pins = pins_fixture();
+    let opts = opts(vec![Platform::Desktop], vec![SkillId::RuneUi, SkillId::RuneCli]);
+    let ctx = ProjectCtx::new(&opts, &pins);
+    write_tree(dir.path(), &ctx);
+
+    assert!(dir.path().join("crates/desktop/src/main.rs").is_file());
+    assert!(!dir.path().join("mobile/android/AndroidManifest.xml").exists());
+    assert!(!dir.path().join("xtask/src/main.rs").exists());
+    assert!(dir.path().join(".agents/skills/rune-ui/SKILL.md").is_file());
+    assert!(dir.path().join(".agents/skills/rune-cli/SKILL.md").is_file());
+    assert!(!dir.path().join(".agents/skills/rune-android").exists());
+    assert!(!dir.path().join(".cursor/skills").exists());
+    assert!(!dir.path().join(".opencode/skills").exists());
+}
+
+#[test]
+fn desktop_android_writes_skills_only_under_agents() {
+    let dir = tempfile::tempdir().unwrap();
+    let pins = pins_fixture();
+    let opts = opts(
+        vec![Platform::Desktop, Platform::Android],
+        vec![
+            SkillId::RuneUi,
+            SkillId::RuneCli,
+            SkillId::RuneKit,
+            SkillId::RuneAndroid,
+        ],
+    );
+    let ctx = ProjectCtx::new(&opts, &pins);
+    write_tree(dir.path(), &ctx);
+
+    assert!(dir.path().join("mobile/android/AndroidManifest.xml").is_file());
+    assert!(dir.path().join("xtask/src/main.rs").is_file());
+    assert!(dir.path().join(".cargo/config.toml").is_file());
+    assert!(dir.path().join("crates/app/src/lib.rs").is_file());
+    let lib = fs::read_to_string(dir.path().join("crates/app/src/lib.rs")).unwrap();
+    assert!(lib.contains("android_main!"));
+    for skill in SkillId::ALL {
+        let path = dir
+            .path()
+            .join(".agents/skills")
+            .join(skill.as_str())
+            .join("SKILL.md");
+        assert!(path.is_file(), "missing {}", path.display());
+        let body = fs::read_to_string(path).unwrap();
+        assert!(body.contains("name:"));
+    }
+}
+
+#[test]
+fn patches_from_manifest_fixture() {
+    let manifest = r#"
+[patch.crates-io]
+winit = { path = "vendor/winit" }
+naga = { path = "vendor/naga" }
+"#;
+    assert_eq!(
+        patches_from_manifest(manifest),
+        vec!["naga".to_string(), "winit".to_string()]
+    );
+}

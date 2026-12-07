@@ -1,0 +1,268 @@
+//! CLI flags and interactive prompts.
+
+use std::path::PathBuf;
+
+use anyhow::{Result, bail};
+use clap::Parser;
+use dialoguer::{Confirm, Input, MultiSelect};
+
+use crate::name::{default_identifier, validate_identifier, validate_package_name};
+use crate::skills::{SkillId, default_skills_for};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Platform {
+    Desktop,
+    Android,
+}
+
+impl Platform {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Desktop => "desktop",
+            Self::Android => "android",
+        }
+    }
+
+    pub fn parse_list(raw: &str) -> Result<Vec<Self>> {
+        let mut out = Vec::new();
+        for part in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            match part {
+                "desktop" => {
+                    if !out.contains(&Self::Desktop) {
+                        out.push(Self::Desktop);
+                    }
+                }
+                "android" => {
+                    if !out.contains(&Self::Android) {
+                        out.push(Self::Android);
+                    }
+                }
+                other => bail!("unknown platform '{other}' (expected desktop or android)"),
+            }
+        }
+        if out.is_empty() {
+            bail!("at least one platform is required");
+        }
+        Ok(out)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Options {
+    pub target: PathBuf,
+    pub name: String,
+    pub identifier: String,
+    pub platforms: Vec<Platform>,
+    pub skills: Vec<SkillId>,
+    pub git: Option<String>,
+    pub rev: Option<String>,
+    pub rune_path: Option<PathBuf>,
+    pub force: bool,
+    pub no_git: bool,
+    pub no_lockfile: bool,
+}
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "create-rune-app",
+    about = "Scaffold a cross-platform Rune app (desktop + Android)",
+    disable_help_subcommand = true
+)]
+pub struct Cli {
+    /// Directory (and default package name) for the new app
+    #[arg(value_name = "PATH")]
+    pub target: Option<PathBuf>,
+
+    /// Cargo package name (defaults to the directory name)
+    #[arg(long)]
+    pub name: Option<String>,
+
+    /// Android application id (reverse DNS)
+    #[arg(long)]
+    pub identifier: Option<String>,
+
+    /// Platforms to enable: desktop,android
+    #[arg(long, value_name = "LIST")]
+    pub platforms: Option<String>,
+
+    /// Agent skills to install under .agents/skills
+    #[arg(long, value_name = "LIST")]
+    pub skills: Option<String>,
+
+    /// Skip installing agent skills
+    #[arg(long)]
+    pub no_skills: bool,
+
+    /// Rune git URL (default https://github.com/anomalyco/rune)
+    #[arg(long)]
+    pub git: Option<String>,
+
+    /// Pin a specific Rune revision
+    #[arg(long)]
+    pub rev: Option<String>,
+
+    /// Use a local Rune checkout instead of git
+    #[arg(long = "path", value_name = "DIR")]
+    pub rune_path: Option<PathBuf>,
+
+    /// Overwrite a non-empty destination
+    #[arg(long)]
+    pub force: bool,
+
+    /// Do not run git init
+    #[arg(long)]
+    pub no_git: bool,
+
+    /// Skip cargo generate-lockfile
+    #[arg(long)]
+    pub no_lockfile: bool,
+
+    /// Answer every prompt with defaults (non-interactive)
+    #[arg(long)]
+    pub yes: bool,
+}
+
+impl Cli {
+    pub fn parse_from(argv: &[String]) -> Self {
+        <Self as Parser>::parse_from(argv)
+    }
+
+    /// Resolve interactive prompts and flags into concrete scaffold options.
+    pub fn into_options(self) -> Result<Options> {
+        let interactive = atty_stdin() && !self.yes && missing_required(&self);
+
+        let target = if let Some(t) = self.target {
+            t
+        } else if interactive {
+            let raw: String = Input::new()
+                .with_prompt("Project name")
+                .default("my-rune-app".into())
+                .interact_text()?;
+            PathBuf::from(raw)
+        } else {
+            bail!("missing project path; pass PATH or run in a TTY");
+        };
+
+        let name = match self.name {
+            Some(n) => n,
+            None => target
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| anyhow::anyhow!("could not infer package name; pass --name"))?
+                .to_string(),
+        };
+        validate_package_name(&name).map_err(anyhow::Error::msg)?;
+
+        let identifier = if let Some(id) = self.identifier {
+            id
+        } else if interactive {
+            let def = default_identifier(&name);
+            Input::new()
+                .with_prompt("Identifier (Android package)")
+                .default(def)
+                .interact_text()?
+        } else {
+            default_identifier(&name)
+        };
+        validate_identifier(&identifier).map_err(anyhow::Error::msg)?;
+
+        let platforms = if let Some(raw) = self.platforms {
+            Platform::parse_list(&raw)?
+        } else if interactive {
+            let items = &["desktop", "android"];
+            let defaults = &[true, true];
+            let chosen = MultiSelect::new()
+                .with_prompt("Platforms (space to toggle, enter to confirm)")
+                .items(items)
+                .defaults(defaults)
+                .interact()?;
+            if chosen.is_empty() {
+                bail!("select at least one platform");
+            }
+            chosen
+                .into_iter()
+                .map(|i| match i {
+                    0 => Platform::Desktop,
+                    _ => Platform::Android,
+                })
+                .collect()
+        } else {
+            vec![Platform::Desktop, Platform::Android]
+        };
+
+        let skills = if self.no_skills {
+            Vec::new()
+        } else if let Some(raw) = self.skills {
+            SkillId::parse_list(&raw)?
+        } else if interactive {
+            let available = SkillId::ALL;
+            let defaults: Vec<bool> = available
+                .iter()
+                .map(|s| default_skills_for(&platforms).contains(s))
+                .collect();
+            let labels: Vec<String> = available
+                .iter()
+                .map(|s| format!("{} — {}", s.as_str(), s.prompt_hint()))
+                .collect();
+            let chosen = MultiSelect::new()
+                .with_prompt("Install agent skills into .agents/skills?")
+                .items(&labels)
+                .defaults(&defaults)
+                .interact()?;
+            chosen.into_iter().map(|i| available[i]).collect()
+        } else {
+            default_skills_for(&platforms)
+        };
+
+        if interactive {
+            let summary = format!(
+                "Create `{}` at {} (platforms: {}; skills: {})?",
+                name,
+                target.display(),
+                platforms
+                    .iter()
+                    .map(|p| p.as_str())
+                    .collect::<Vec<_>>()
+                    .join(","),
+                if skills.is_empty() {
+                    "none".into()
+                } else {
+                    skills
+                        .iter()
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                }
+            );
+            if !Confirm::new()
+                .with_prompt(summary)
+                .default(true)
+                .interact()?
+            {
+                bail!("cancelled");
+            }
+        }
+
+        Ok(Options {
+            target,
+            name,
+            identifier,
+            platforms,
+            skills,
+            git: self.git,
+            rev: self.rev,
+            rune_path: self.rune_path,
+            force: self.force,
+            no_git: self.no_git,
+            no_lockfile: self.no_lockfile,
+        })
+    }
+}
+
+fn missing_required(cli: &Cli) -> bool {
+    cli.target.is_none() || cli.platforms.is_none() || (cli.skills.is_none() && !cli.no_skills)
+}
+
+fn atty_stdin() -> bool {
+    std::io::IsTerminal::is_terminal(&std::io::stdin())
+}

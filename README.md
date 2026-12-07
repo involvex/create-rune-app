@@ -1,0 +1,99 @@
+# create-rune-app
+
+Scaffold a standalone [Rune](https://github.com/anomalyco/rune) workspace for **desktop + Android**, with an OpenCode / Graft-style shell (`rune-kit` + `rune-theme-opencode`), correct `[patch.crates-io]` pins, and optional project agent skills under `.agents/skills`.
+
+Upstream `rune new` only writes a minimal desktop switch app and has no custom-template flag. This CLI fills that gap.
+
+## Install
+
+```sh
+cargo install --path .
+```
+
+Or from git once published:
+
+```sh
+cargo install --git https://github.com/involvex/create-rune-app
+```
+
+## Usage
+
+Interactive (TTY):
+
+```sh
+cargo create-rune-app
+# or
+create-rune-app
+```
+
+Prompts for project name, Android identifier, platforms (desktop / android), and which agent skills to install.
+
+Non-interactive:
+
+```sh
+cargo create-rune-app my-app \
+  --identifier com.example.my_app \
+  --platforms desktop,android \
+  --skills rune-ui,rune-cli,rune-kit,rune-android \
+  --yes
+```
+
+Skip skills with `--no-skills`.
+
+### Flags
+
+| Flag | Meaning |
+| --- | --- |
+| `--name` | Cargo package name (default: directory name) |
+| `--identifier` | Android application id |
+| `--platforms` | `desktop`, `android` (comma-separated) |
+| `--skills` | `rune-ui`, `rune-cli`, `rune-kit`, `rune-android` |
+| `--no-skills` | Do not copy skills |
+| `--rev` / `--git` / `--path` | Pin or override the Rune source |
+| `--force` | Allow a non-empty destination |
+| `--no-git` | Skip `git init` |
+| `--no-lockfile` | Skip `cargo generate-lockfile` |
+| `--yes` | Accept defaults without prompts |
+
+## Generated layout
+
+```text
+my-app/
+  Cargo.toml              # workspace + identical Rune rev on rune / kit / theme / patches
+  rune.toml
+  crates/app/             # shared UI (cdylib when Android is enabled)
+  crates/desktop/         # thin rune::run binary
+  mobile/android/         # AndroidManifest.xml
+  xtask/                  # cross-platform APK packager
+  .agents/skills/         # optional project skills
+  AGENTS.md
+```
+
+Desktop:
+
+```sh
+cd my-app
+rune dev
+```
+
+Android (build only; you run adb):
+
+```sh
+cargo xtask android --abi arm64-v8a
+```
+
+## Agent skills
+
+When enabled, skills are copied only to `.agents/skills/<name>/SKILL.md`:
+
+- **rune-ui** — views, safe area, springs, shell chrome
+- **rune-cli** — `rune dev` / `check` / doctor and pin rules
+- **rune-kit** — components + OpenCode theme
+- **rune-android** — cdylib, manifest, `cargo xtask android`
+
+## Develop this repo
+
+```sh
+cargo test
+cargo run --bin create-rune-app -- my-demo --platforms desktop --no-skills --yes --no-lockfile
+```
