@@ -147,16 +147,13 @@ fn run_android(abi: &str, release: bool) -> Result<(), String> {{
     run_cmd(&mut cargo)?;
 
     let so_name = format!("lib{{LIB_STEM}}.so");
-    let so_path = root
-        .join("target")
-        .join(target)
-        .join(profile)
-        .join(&so_name);
+    let cargo_target = cargo_target_dir(&root);
+    let so_path = cargo_target.join(target).join(profile).join(&so_name);
     if !so_path.is_file() {{
         return Err(format!("expected shared library missing: {{}}", so_path.display()));
     }}
 
-    let out = root.join("target/android/app").join(abi);
+    let out = cargo_target.join("android/app").join(abi);
     let _ = fs::remove_dir_all(&out);
     fs::create_dir_all(out.join(format!("apk/lib/{{abi}}"))).map_err(io_err)?;
     fs::create_dir_all(out.join("dex")).map_err(io_err)?;
@@ -164,7 +161,7 @@ fn run_android(abi: &str, release: bool) -> Result<(), String> {{
     let kt_dir = ensure_kotlin_host(&root, &rev)?;
     println!("Compiling Kotlin host (dev.rune)...");
     let classes_jar = out.join("classes.jar");
-    let mut kotlinc = Command::new("kotlinc");
+    let mut kotlinc = script_or_program("kotlinc")?;
     kotlinc
         .arg("-cp")
         .arg(&android_jar)
@@ -182,7 +179,7 @@ fn run_android(abi: &str, release: bool) -> Result<(), String> {{
         d8_inputs.push(stdlib);
     }}
     let d8 = build_tools.join(if cfg!(windows) {{ "d8.bat" }} else {{ "d8" }});
-    let mut d8_cmd = Command::new(&d8);
+    let mut d8_cmd = command_path(&d8);
     d8_cmd
         .arg("--lib")
         .arg(&android_jar)
@@ -199,16 +196,39 @@ fn run_android(abi: &str, release: bool) -> Result<(), String> {{
     let aapt2 = build_tools.join(if cfg!(windows) {{ "aapt2.exe" }} else {{ "aapt2" }});
     let unaligned = out.join("unaligned.apk");
     let manifest = root.join("mobile/android/AndroidManifest.xml");
-    run_cmd(
-        Command::new(&aapt2)
-            .arg("link")
-            .arg("-I")
-            .arg(&android_jar)
-            .arg("--manifest")
-            .arg(&manifest)
-            .arg("-o")
-            .arg(&unaligned),
-    )?;
+    let res_dir = root.join("mobile/android/res");
+    let compiled_res = out.join("compiled-res");
+    let _ = fs::remove_dir_all(&compiled_res);
+    fs::create_dir_all(&compiled_res).map_err(io_err)?;
+    if res_dir.is_dir() {{
+        run_cmd(
+            Command::new(&aapt2)
+                .arg("compile")
+                .arg("--dir")
+                .arg(&res_dir)
+                .arg("-o")
+                .arg(&compiled_res),
+        )?;
+    }}
+    let flats: Vec<PathBuf> = fs::read_dir(&compiled_res)
+        .map_err(io_err)?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("flat"))
+        .collect();
+    let mut link = Command::new(&aapt2);
+    link.arg("link")
+        .arg("-I")
+        .arg(&android_jar)
+        .arg("--manifest")
+        .arg(&manifest)
+        .arg("-o")
+        .arg(&unaligned)
+        .arg("--auto-add-overlay");
+    for flat in &flats {{
+        link.arg(flat);
+    }}
+    run_cmd(&mut link)?;
 
     fs::copy(out.join("dex/classes.dex"), out.join("apk/classes.dex")).map_err(io_err)?;
     fs::copy(&so_path, out.join(format!("apk/lib/{{abi}}/{{so_name}}"))).map_err(io_err)?;
@@ -238,7 +258,7 @@ fn run_android(abi: &str, release: bool) -> Result<(), String> {{
     let keystore = out.join("debug.keystore");
     if !keystore.is_file() {{
         run_cmd(
-            Command::new("keytool")
+            script_or_program("keytool")?
                 .args([
                     "-genkeypair",
                     "-noprompt",
@@ -267,7 +287,7 @@ fn run_android(abi: &str, release: bool) -> Result<(), String> {{
     let apk = out.join(format!("app-{{abi}}.apk"));
     let apksigner = build_tools.join(if cfg!(windows) {{ "apksigner.bat" }} else {{ "apksigner" }});
     run_cmd(
-        Command::new(&apksigner)
+        command_path(&apksigner)
             .arg("sign")
             .arg("--ks")
             .arg(&keystore)
@@ -321,8 +341,15 @@ fn extract_rev(line: &str) -> Option<String> {{
     Some(line[start..end].to_string())
 }}
 
+fn cargo_target_dir(root: &Path) -> PathBuf {{
+    match env::var_os("CARGO_TARGET_DIR") {{
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+        _ => root.join("target"),
+    }}
+}}
+
 fn ensure_kotlin_host(root: &Path, rev: &str) -> Result<PathBuf, String> {{
-    let cache = root.join(format!("target/android-host/{{rev}}/dev/rune"));
+    let cache = cargo_target_dir(root).join(format!("android-host/{{rev}}/dev/rune"));
     let marker = cache.join(".ok");
     if marker.is_file() {{
         return Ok(cache);
@@ -445,6 +472,53 @@ fn kotlin_stdlib() -> Option<PathBuf> {{
     None
 }}
 
+/// Windows `CreateProcess` does not run `kotlinc.bat` when the program name is `kotlinc`.
+fn script_or_program(name: &str) -> Result<Command, String> {{
+    let path = which(name).ok_or_else(|| format!("{{name}} not on PATH"))?;
+    Ok(command_path(&path))
+}}
+
+fn command_path(path: &Path) -> Command {{
+    let path = windows_runnable(path);
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    if cfg!(windows) && (ext.eq_ignore_ascii_case("bat") || ext.eq_ignore_ascii_case("cmd")) {{
+        let mut cmd = Command::new("cmd");
+        cmd.arg("/D").arg("/C").arg(&path);
+        cmd
+    }} else {{
+        Command::new(path)
+    }}
+}}
+
+/// `where kotlinc` returns the extensionless Unix script first. Prefer the sibling `.bat`/`.cmd`.
+fn windows_runnable(path: &Path) -> PathBuf {{
+    #[cfg(not(windows))]
+    {{
+        return path.to_path_buf();
+    }}
+    #[cfg(windows)]
+    {{
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        if ext.eq_ignore_ascii_case("exe")
+            || ext.eq_ignore_ascii_case("bat")
+            || ext.eq_ignore_ascii_case("cmd")
+            || ext.eq_ignore_ascii_case("com")
+        {{
+            return path.to_path_buf();
+        }}
+        let stem = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if let Some(parent) = path.parent() {{
+            for candidate in [format!("{{stem}}.bat"), format!("{{stem}}.cmd")] {{
+                let sibling = parent.join(candidate);
+                if sibling.is_file() {{
+                    return sibling;
+                }}
+            }}
+        }}
+        path.to_path_buf()
+    }}
+}}
+
 fn which(bin: &str) -> Option<PathBuf> {{
     let output = Command::new(if cfg!(windows) {{ "where" }} else {{ "which" }})
         .arg(bin)
@@ -466,7 +540,7 @@ fn zip_add(apk: &Path, cwd: &Path, members: &[PathBuf]) -> Result<(), String> {{
     // Prefer system zip; fall back to PowerShell Compress-Archive is lossy for APK.
     // Use jar from the JDK if zip is missing.
     if which("zip").is_some() {{
-        let mut cmd = Command::new("zip");
+        let mut cmd = script_or_program("zip")?;
         cmd.arg("-q").arg("-r").arg(apk).current_dir(cwd);
         for m in members {{
             cmd.arg(m);
@@ -474,7 +548,7 @@ fn zip_add(apk: &Path, cwd: &Path, members: &[PathBuf]) -> Result<(), String> {{
         return run_cmd(&mut cmd);
     }}
     if which("jar").is_some() {{
-        let mut cmd = Command::new("jar");
+        let mut cmd = script_or_program("jar")?;
         cmd.arg("uf").arg(apk).current_dir(cwd);
         for m in members {{
             cmd.arg(m);

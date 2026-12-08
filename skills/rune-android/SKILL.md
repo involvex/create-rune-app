@@ -20,9 +20,12 @@ description: >-
 
 - `Theme.DeviceDefault.NoActionBar`
 - `android:windowSoftInputMode="adjustNothing"`
+- `android:icon` / `android:roundIcon` pointing at `@mipmap/ic_launcher` (+ round)
 - `dev.rune.RuneActivity` (prefer `launchMode="singleTask"` for deep links)
 - `meta-data android:name="dev.rune.lib_name"` matching the underscored crate name
 - `RuneClipboardProvider` authority `<package>.rune.clipboard`
+
+Adaptive icons live under `mobile/android/res/` (`values/`, `drawable/`, `mipmap-anydpi-v26/`).
 
 ## Package
 
@@ -30,6 +33,12 @@ description: >-
 cargo xtask android --abi arm64-v8a
 # or --abi x86_64
 ```
+
+Prefer a shared `CARGO_TARGET_DIR` env var for the `.so`, APK out dir, and Kotlin host cache. Do not set `[build] target-dir` in `.cargo/config.toml`.
+
+On Windows, `where kotlinc` may return an extensionless Unix script (CreateProcess error 193). The xtask prefers sibling `.bat`/`.cmd` and spawns them with `cmd /D /C`. The same applies to `d8`, `apksigner`, `zip`, and `jar`.
+
+Resources: `aapt2 compile --dir mobile/android/res -o <out>/compiled-res`, then `aapt2 link` with each `*.flat` as a positional arg (do **not** pass `-S` to `link` for compiled resources).
 
 The xtask fetches the pinned revision's Kotlin host (`dev.rune.*`); do not vendor `.kt` files into the app.
 

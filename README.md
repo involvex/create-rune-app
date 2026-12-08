@@ -63,8 +63,8 @@ my-app/
   rune.toml
   crates/app/             # shared UI (cdylib when Android is enabled)
   crates/desktop/         # thin rune::run binary
-  mobile/android/         # AndroidManifest.xml
-  xtask/                  # cross-platform APK packager
+  mobile/android/         # AndroidManifest.xml + adaptive icon res/
+  xtask/                  # cross-platform APK packager (honors CARGO_TARGET_DIR)
   .agents/skills/         # optional project skills
   AGENTS.md
 ```
@@ -79,8 +79,13 @@ rune dev
 Android (build only; you run adb):
 
 ```sh
+# Prefer a shared cargo target store; do not set [build] target-dir in .cargo/config.toml
+# export CARGO_TARGET_DIR=/path/to/shared-target   # Unix
+# $env:CARGO_TARGET_DIR='I:\dev\cargo-target'      # Windows PowerShell
 cargo xtask android --abi arm64-v8a
 ```
+
+On Windows the generated xtask spawns `kotlinc` / `d8` / `apksigner` / `zip` via `cmd /C` when they resolve to `.bat`/`.cmd`. Packaging runs `aapt2 compile` on `mobile/android/res` before `aapt2 link`.
 
 ## Agent skills
 

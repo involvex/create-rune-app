@@ -75,6 +75,13 @@ fn write_tree(root: &std::path::Path, ctx: &ProjectCtx<'_>) {
             template::android_manifest(ctx),
         )
         .unwrap();
+        for (rel, body) in template::android_res_files() {
+            let path = root.join("mobile/android/res").join(rel);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).unwrap();
+            }
+            fs::write(path, body).unwrap();
+        }
         fs::write(
             root.join("xtask/Cargo.toml"),
             template::xtask_cargo_toml(ctx),
@@ -138,6 +145,23 @@ fn android_manifest_theme_and_lib_name() {
     assert!(manifest.contains(r#"android:value="demo_app""#));
     assert!(manifest.contains("com.example.demo_app.rune.clipboard"));
     assert!(manifest.contains(r#"android:launchMode="singleTask""#));
+    assert!(manifest.contains(r#"android:icon="@mipmap/ic_launcher""#));
+    assert!(manifest.contains(r#"android:roundIcon="@mipmap/ic_launcher_round""#));
+}
+
+#[test]
+fn android_xtask_packaging_helpers() {
+    let pins = pins_fixture();
+    let opts = opts(vec![Platform::Android], vec![]);
+    let ctx = ProjectCtx::new(&opts, &pins);
+    let xtask = template::xtask_main_rs(&ctx);
+    assert!(xtask.contains("fn windows_runnable"));
+    assert!(xtask.contains("fn cargo_target_dir"));
+    assert!(xtask.contains("fn script_or_program"));
+    assert!(xtask.contains("fn command_path"));
+    assert!(xtask.contains("compiled-res"));
+    assert!(xtask.contains(r#"arg("compile")"#));
+    assert!(xtask.contains("CARGO_TARGET_DIR"));
 }
 
 #[test]
@@ -178,8 +202,16 @@ fn desktop_android_writes_skills_only_under_agents() {
     assert!(dir.path().join("xtask/src/main.rs").is_file());
     assert!(dir.path().join(".cargo/config.toml").is_file());
     assert!(dir.path().join("crates/app/src/lib.rs").is_file());
+    for (rel, _) in template::android_res_files() {
+        let path = dir.path().join("mobile/android/res").join(rel);
+        assert!(path.is_file(), "missing {}", path.display());
+    }
     let lib = fs::read_to_string(dir.path().join("crates/app/src/lib.rs")).unwrap();
     assert!(lib.contains("android_main!"));
+    let xtask = fs::read_to_string(dir.path().join("xtask/src/main.rs")).unwrap();
+    assert!(xtask.contains("windows_runnable"));
+    assert!(xtask.contains("cargo_target_dir"));
+    assert!(xtask.contains("aapt2") || xtask.contains("compiled-res"));
     for skill in SkillId::ALL {
         let path = dir
             .path()
