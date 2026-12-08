@@ -1,6 +1,6 @@
 [package]
 name = "create-rune-app"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Scaffold a cross-platform Rune app (desktop + Android) with OpenCode kit aesthetics"
 license = "MIT"
