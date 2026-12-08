@@ -328,6 +328,7 @@ enum RunePin {{
 
 fn read_rune_pin(manifest: &Path) -> Result<RunePin, String> {{
     let text = fs::read_to_string(manifest).map_err(io_err)?;
+    let manifest_dir = manifest.parent().unwrap_or_else(|| Path::new("."));
     for line in text.lines() {{
         let line = line.trim();
         // Match `rune ` / `rune=`, not `rune-kit` or `rune-theme-opencode`.
@@ -335,7 +336,13 @@ fn read_rune_pin(manifest: &Path) -> Result<RunePin, String> {{
             continue;
         }}
         if let Some(path) = extract_quoted(line, "path = \"") {{
-            return Ok(RunePin::Path(PathBuf::from(path)));
+            let p = PathBuf::from(&path);
+            let resolved = if p.is_absolute() {{
+                p
+            }} else {{
+                manifest_dir.join(p)
+            }};
+            return Ok(RunePin::Path(resolved));
         }}
         let git = extract_quoted(line, "git = \"");
         let rev = extract_quoted(line, "rev = \"");
@@ -344,7 +351,10 @@ fn read_rune_pin(manifest: &Path) -> Result<RunePin, String> {{
             _ => {{}}
         }}
     }}
-    Err("could not find rune path or git+rev in workspace Cargo.toml".into())
+    Err(
+        "expected a single-line `rune = {{ path = \"...\" }}` or `rune = {{ git = \"https://github.com/...\", rev = \"...\" }}` in [workspace.dependencies]"
+            .into(),
+    )
 }}
 
 fn extract_quoted(line: &str, key: &str) -> Option<String> {{
@@ -395,7 +405,7 @@ fn ensure_kotlin_host(root: &Path, pin: &RunePin) -> Result<PathBuf, String> {{
                 let rel = format!("crates/rune/android/src/main/java/dev/rune/{{name}}");
                 let raw = github_raw_url(url, rev, &rel).ok_or_else(|| {{
                     format!(
-                        "cannot fetch Kotlin host from non-GitHub git pin {{url}}; use a github.com URL or --path"
+                        "cannot fetch Kotlin host from git pin {{url}}; need an https://github.com/owner/repo URL (or use a path pin)"
                     )
                 }})?;
                 let body = http_get(&raw)?;

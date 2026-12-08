@@ -183,7 +183,9 @@ fn android_xtask_follows_git_and_path_pins() {
     assert!(git_xtask.contains(r#"extract_quoted(line, "rev = \"")"#));
     assert!(git_xtask.contains(r#"extract_quoted(line, "path = \"")"#));
     assert!(git_xtask.contains("raw.githubusercontent.com"));
-    assert!(git_xtask.contains("non-GitHub git pin"));
+    assert!(git_xtask.contains("https://github.com/owner/repo"));
+    assert!(git_xtask.contains("manifest_dir.join"));
+    assert!(git_xtask.contains("[workspace.dependencies]"));
 
     let path_pins = ResolvedPins {
         source: RuneSource::LocalPath(PathBuf::from("/tmp/rune-checkout")),
