@@ -329,13 +329,21 @@ enum RunePin {{
 fn read_rune_pin(manifest: &Path) -> Result<RunePin, String> {{
     let text = fs::read_to_string(manifest).map_err(io_err)?;
     let manifest_dir = manifest.parent().unwrap_or_else(|| Path::new("."));
+    let mut section = String::new();
     for line in text.lines() {{
         let line = line.trim();
+        if line.starts_with('[') && line.ends_with(']') {{
+            section = line.to_string();
+            continue;
+        }}
+        if section != "[workspace.dependencies]" {{
+            continue;
+        }}
         // Match `rune ` / `rune=`, not `rune-kit` or `rune-theme-opencode`.
         if !(line.starts_with("rune ") || line.starts_with("rune=")) {{
             continue;
         }}
-        if let Some(path) = extract_quoted(line, "path = \"") {{
+        if let Some(path) = extract_quoted(line, "path") {{
             let p = PathBuf::from(&path);
             let resolved = if p.is_absolute() {{
                 p
@@ -344,8 +352,8 @@ fn read_rune_pin(manifest: &Path) -> Result<RunePin, String> {{
             }};
             return Ok(RunePin::Path(resolved));
         }}
-        let git = extract_quoted(line, "git = \"");
-        let rev = extract_quoted(line, "rev = \"");
+        let git = extract_quoted(line, "git");
+        let rev = extract_quoted(line, "rev");
         match (git, rev) {{
             (Some(url), Some(rev)) => return Ok(RunePin::Git {{ url, rev }}),
             _ => {{}}
@@ -357,10 +365,32 @@ fn read_rune_pin(manifest: &Path) -> Result<RunePin, String> {{
     )
 }}
 
+/// Read `key = "value"` / `key="value"` (optional spaces) from an inline TOML table line.
 fn extract_quoted(line: &str, key: &str) -> Option<String> {{
-    let start = line.find(key)? + key.len();
-    let end = line[start..].find('"')? + start;
-    Some(line[start..end].to_string())
+    let bytes = line.as_bytes();
+    let key_b = key.as_bytes();
+    let mut i = 0;
+    while i + key_b.len() <= bytes.len() {{
+        if &bytes[i..i + key_b.len()] == key_b {{
+            let mut j = i + key_b.len();
+            while j < bytes.len() && bytes[j] == b' ' {{
+                j += 1;
+            }}
+            if j < bytes.len() && bytes[j] == b'=' {{
+                j += 1;
+                while j < bytes.len() && bytes[j] == b' ' {{
+                    j += 1;
+                }}
+                if j < bytes.len() && bytes[j] == b'"' {{
+                    let start = j + 1;
+                    let end = line[start..].find('"')? + start;
+                    return Some(line[start..end].to_string());
+                }}
+            }}
+        }}
+        i += 1;
+    }}
+    None
 }}
 
 fn cargo_target_dir(root: &Path) -> PathBuf {{
@@ -389,15 +419,15 @@ fn ensure_kotlin_host(root: &Path, pin: &RunePin) -> Result<PathBuf, String> {{
             Ok(dir)
         }}
         RunePin::Git {{ url, rev }} => {{
-            let cache_key = format!("{{}}-{{}}", github_owner_repo(url).unwrap_or(url.as_str()), rev);
-            let safe = cache_key
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' {{ c }} else {{ '_' }})
-                .collect::<String>();
+            let identity = [url.as_str(), rev.as_str()].join("\n");
+            let safe = format!("{{:x}}-{{}}", fnv1a64(&identity), &rev[..rev.len().min(12)]);
             let cache = cargo_target_dir(root).join(format!("android-host/{{safe}}/dev/rune"));
             let marker = cache.join(".ok");
             if marker.is_file() {{
-                return Ok(cache);
+                let prev = fs::read_to_string(&marker).unwrap_or_default();
+                if prev == identity {{
+                    return Ok(cache);
+                }}
             }}
             fs::create_dir_all(&cache).map_err(io_err)?;
             println!("Fetching Kotlin host from {{url}}@{{rev}}...");
@@ -411,7 +441,7 @@ fn ensure_kotlin_host(root: &Path, pin: &RunePin) -> Result<PathBuf, String> {{
                 let body = http_get(&raw)?;
                 fs::write(cache.join(name), body).map_err(io_err)?;
             }}
-            fs::write(&marker, b"ok").map_err(io_err)?;
+            fs::write(&marker, identity.as_bytes()).map_err(io_err)?;
             Ok(cache)
         }}
     }}
@@ -427,6 +457,15 @@ fn github_raw_url(git_url: &str, rev: &str, path: &str) -> Option<String> {{
     Some(format!(
         "https://raw.githubusercontent.com/{{rest}}/{{rev}}/{{path}}"
     ))
+}}
+
+fn fnv1a64(s: &str) -> u64 {{
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in s.as_bytes() {{
+        hash ^= u64::from(*b);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }}
+    hash
 }}
 
 fn http_get(url: &str) -> Result<Vec<u8>, String> {{
