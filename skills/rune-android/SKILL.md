@@ -40,6 +40,11 @@ On Windows, `where kotlinc` may return an extensionless Unix script (CreateProce
 
 Resources: `aapt2 compile --dir mobile/android/res -o <out>/compiled-res`, then `aapt2 link` with each `*.flat` as a positional arg (do **not** pass `-S` to `link` for compiled resources).
 
-The xtask fetches the pinned revision's Kotlin host (`dev.rune.*`); do not vendor `.kt` files into the app.
+The xtask loads the Kotlin host (`dev.rune.*`) from the same Rune pin as workspace `Cargo.toml`:
+
+- `rune = { git = "...", rev = "..." }` — fetch that GitHub URL + rev (`raw.githubusercontent.com`); non-GitHub git pins are rejected
+- `rune = { path = ".../crates/rune" }` — compile from `{path}/android/src/main/java/dev/rune/`
+
+Do not vendor `.kt` files into the app.
 
 Prints `adb install` / `am start` lines. Do **not** run adb install or launch — the developer runs those on their device.

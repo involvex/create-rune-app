@@ -97,7 +97,7 @@ fn run_android(abi: &str, release: bool) -> Result<(), String> {{
     }};
 
     let root = workspace_root()?;
-    let rev = read_rune_rev(&root.join("Cargo.toml"))?;
+    let pin = read_rune_pin(&root.join("Cargo.toml"))?;
     let profile = if release {{ "release" }} else {{ "debug" }};
 
     let sdk = env::var("ANDROID_HOME")
@@ -158,7 +158,7 @@ fn run_android(abi: &str, release: bool) -> Result<(), String> {{
     fs::create_dir_all(out.join(format!("apk/lib/{{abi}}"))).map_err(io_err)?;
     fs::create_dir_all(out.join("dex")).map_err(io_err)?;
 
-    let kt_dir = ensure_kotlin_host(&root, &rev)?;
+    let kt_dir = ensure_kotlin_host(&root, &pin)?;
     println!("Compiling Kotlin host (dev.rune)...");
     let classes_jar = out.join("classes.jar");
     let mut kotlinc = script_or_program("kotlinc")?;
@@ -321,21 +321,33 @@ fn workspace_root() -> Result<PathBuf, String> {{
     }}
 }}
 
-fn read_rune_rev(manifest: &Path) -> Result<String, String> {{
+enum RunePin {{
+    Git {{ url: String, rev: String }},
+    Path(PathBuf),
+}}
+
+fn read_rune_pin(manifest: &Path) -> Result<RunePin, String> {{
     let text = fs::read_to_string(manifest).map_err(io_err)?;
     for line in text.lines() {{
         let line = line.trim();
-        if line.starts_with("rune ") || line.starts_with("rune=") {{
-            if let Some(rev) = extract_rev(line) {{
-                return Ok(rev);
-            }}
+        // Match `rune ` / `rune=`, not `rune-kit` or `rune-theme-opencode`.
+        if !(line.starts_with("rune ") || line.starts_with("rune=")) {{
+            continue;
+        }}
+        if let Some(path) = extract_quoted(line, "path = \"") {{
+            return Ok(RunePin::Path(PathBuf::from(path)));
+        }}
+        let git = extract_quoted(line, "git = \"");
+        let rev = extract_quoted(line, "rev = \"");
+        match (git, rev) {{
+            (Some(url), Some(rev)) => return Ok(RunePin::Git {{ url, rev }}),
+            _ => {{}}
         }}
     }}
-    Err("could not find rune rev in workspace Cargo.toml".into())
+    Err("could not find rune path or git+rev in workspace Cargo.toml".into())
 }}
 
-fn extract_rev(line: &str) -> Option<String> {{
-    let key = "rev = \"";
+fn extract_quoted(line: &str, key: &str) -> Option<String> {{
     let start = line.find(key)? + key.len();
     let end = line[start..].find('"')? + start;
     Some(line[start..end].to_string())
@@ -348,23 +360,63 @@ fn cargo_target_dir(root: &Path) -> PathBuf {{
     }}
 }}
 
-fn ensure_kotlin_host(root: &Path, rev: &str) -> Result<PathBuf, String> {{
-    let cache = cargo_target_dir(root).join(format!("android-host/{{rev}}/dev/rune"));
-    let marker = cache.join(".ok");
-    if marker.is_file() {{
-        return Ok(cache);
+fn ensure_kotlin_host(root: &Path, pin: &RunePin) -> Result<PathBuf, String> {{
+    match pin {{
+        RunePin::Path(rune_crate) => {{
+            let dir = rune_crate.join("android/src/main/java/dev/rune");
+            if !dir.is_dir() {{
+                return Err(format!(
+                    "Kotlin host missing at {{}} (expected under the path-pinned rune crate)",
+                    dir.display()
+                ));
+            }}
+            for name in KOTLIN_FILES {{
+                if !dir.join(name).is_file() {{
+                    return Err(format!("missing {{}} in {{}}", name, dir.display()));
+                }}
+            }}
+            println!("Using Kotlin host from path pin {{}}", dir.display());
+            Ok(dir)
+        }}
+        RunePin::Git {{ url, rev }} => {{
+            let cache_key = format!("{{}}-{{}}", github_owner_repo(url).unwrap_or(url.as_str()), rev);
+            let safe = cache_key
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' {{ c }} else {{ '_' }})
+                .collect::<String>();
+            let cache = cargo_target_dir(root).join(format!("android-host/{{safe}}/dev/rune"));
+            let marker = cache.join(".ok");
+            if marker.is_file() {{
+                return Ok(cache);
+            }}
+            fs::create_dir_all(&cache).map_err(io_err)?;
+            println!("Fetching Kotlin host from {{url}}@{{rev}}...");
+            for name in KOTLIN_FILES {{
+                let rel = format!("crates/rune/android/src/main/java/dev/rune/{{name}}");
+                let raw = github_raw_url(url, rev, &rel).ok_or_else(|| {{
+                    format!(
+                        "cannot fetch Kotlin host from non-GitHub git pin {{url}}; use a github.com URL or --path"
+                    )
+                }})?;
+                let body = http_get(&raw)?;
+                fs::write(cache.join(name), body).map_err(io_err)?;
+            }}
+            fs::write(&marker, b"ok").map_err(io_err)?;
+            Ok(cache)
+        }}
     }}
-    fs::create_dir_all(&cache).map_err(io_err)?;
-    println!("Fetching Kotlin host at rev {{rev}}...");
-    for name in KOTLIN_FILES {{
-        let url = format!(
-            "https://raw.githubusercontent.com/anomalyco/rune/{{rev}}/crates/rune/android/src/main/java/dev/rune/{{name}}"
-        );
-        let body = http_get(&url)?;
-        fs::write(cache.join(name), body).map_err(io_err)?;
-    }}
-    fs::write(&marker, b"ok").map_err(io_err)?;
-    Ok(cache)
+}}
+
+fn github_owner_repo(git_url: &str) -> Option<&str> {{
+    let stripped = git_url.trim_end_matches('/').trim_end_matches(".git");
+    stripped.strip_prefix("https://github.com/")
+}}
+
+fn github_raw_url(git_url: &str, rev: &str, path: &str) -> Option<String> {{
+    let rest = github_owner_repo(git_url)?;
+    Some(format!(
+        "https://raw.githubusercontent.com/{{rest}}/{{rev}}/{{path}}"
+    ))
 }}
 
 fn http_get(url: &str) -> Result<Vec<u8>, String> {{

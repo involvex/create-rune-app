@@ -162,6 +162,40 @@ fn android_xtask_packaging_helpers() {
     assert!(xtask.contains("compiled-res"));
     assert!(xtask.contains(r#"arg("compile")"#));
     assert!(xtask.contains("CARGO_TARGET_DIR"));
+    assert!(xtask.contains("fn read_rune_pin"));
+    assert!(xtask.contains("fn github_raw_url"));
+    assert!(xtask.contains("enum RunePin"));
+    assert!(xtask.contains("RunePin::Path"));
+    assert!(xtask.contains("RunePin::Git"));
+    assert!(xtask.contains("android/src/main/java/dev/rune"));
+    assert!(!xtask.contains("anomalyco/rune/{rev}"));
+    assert!(!xtask.contains("fn read_rune_rev"));
+}
+
+#[test]
+fn android_xtask_follows_git_and_path_pins() {
+    let opts = opts(vec![Platform::Android], vec![]);
+
+    let git_pins = pins_fixture();
+    let git_ctx = ProjectCtx::new(&opts, &git_pins);
+    let git_xtask = template::xtask_main_rs(&git_ctx);
+    assert!(git_xtask.contains(r#"extract_quoted(line, "git = \"")"#));
+    assert!(git_xtask.contains(r#"extract_quoted(line, "rev = \"")"#));
+    assert!(git_xtask.contains(r#"extract_quoted(line, "path = \"")"#));
+    assert!(git_xtask.contains("raw.githubusercontent.com"));
+    assert!(git_xtask.contains("non-GitHub git pin"));
+
+    let path_pins = ResolvedPins {
+        source: RuneSource::LocalPath(PathBuf::from("/tmp/rune-checkout")),
+        patches: FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect(),
+    };
+    let path_ctx = ProjectCtx::new(&opts, &path_pins);
+    let root = template::root_cargo_toml(&path_ctx);
+    assert!(root.contains("rune = { path = \"/tmp/rune-checkout/crates/rune\" }"));
+    assert!(!root.contains("rev = \""));
+    let path_xtask = template::xtask_main_rs(&path_ctx);
+    assert!(path_xtask.contains("Using Kotlin host from path pin"));
+    assert!(path_xtask.contains("expected under the path-pinned rune crate"));
 }
 
 #[test]

@@ -27,6 +27,9 @@ pub fn project_readme(ctx: &ProjectCtx<'_>) -> String {
         out.push_str("cargo xtask android --abi arm64-v8a\n");
         out.push_str("# or: cargo xtask android --abi x86_64\n```\n\n");
         out.push_str("The packager compiles `mobile/android/res` with `aapt2 compile`, then links the `.flat` files.\n\n");
+        out.push_str("Kotlin host (`dev.rune.*`) comes from the same Rune pin as the workspace `Cargo.toml`:\n\n");
+        out.push_str("- git pin — fetch `crates/rune/android/...` from that GitHub URL + rev (non-GitHub git pins need `--path`)\n");
+        out.push_str("- path pin — compile from `{rune-crate}/android/src/main/java/dev/rune/` (do not vendor `.kt` into the app)\n\n");
         out.push_str("Then run the printed `adb install` / `am start` commands yourself.\n\n");
     }
 
@@ -87,7 +90,7 @@ pub fn agents_md(ctx: &ProjectCtx<'_>) -> String {
     out.push('\n');
 
     out.push_str("## Gotchas\n\n");
-    out.push_str("- Do not vendor Rune Kotlin sources; xtask fetches them for the pinned rev.\n");
+    out.push_str("- Do not vendor Rune Kotlin sources; xtask loads them from the workspace Rune pin (git URL+rev or path).\n");
     out.push_str("- Do not run `adb install` / `am start` from agents; print the commands instead.\n");
     out.push_str("- Prefer shared `CARGO_TARGET_DIR`; avoid `[build] target-dir` in `.cargo/config.toml`.\n");
     out.push_str("- Project skill `rune-ui` is the native UI skill; it is not the personal OpenCode ui-outline skill.\n");
