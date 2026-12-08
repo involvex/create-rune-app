@@ -17,7 +17,7 @@
 
 - Keep scaffolded `rune`, `rune-kit`, `rune-theme-opencode`, and every `[patch.crates-io]` entry on one URL + rev.
 - Install project skills only under `.agents/skills` (never `.cursor/skills` or `.opencode/skills`).
-- Do not vendor Rune Kotlin into app templates; xtask fetches the pinned rev.
+- Do not vendor Rune Kotlin into app templates; xtask loads the host from the workspace Rune pin (git URL+rev fetch, or local path crate).
 - Do not run `adb install` / `am start` from agents.
 
 ## Gotchas

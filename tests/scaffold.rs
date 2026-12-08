@@ -162,6 +162,61 @@ fn android_xtask_packaging_helpers() {
     assert!(xtask.contains("compiled-res"));
     assert!(xtask.contains(r#"arg("compile")"#));
     assert!(xtask.contains("CARGO_TARGET_DIR"));
+    assert!(xtask.contains("fn read_rune_pin"));
+    assert!(xtask.contains("fn github_raw_url"));
+    assert!(xtask.contains("enum RunePin"));
+    assert!(xtask.contains("RunePin::Path"));
+    assert!(xtask.contains("RunePin::Git"));
+    assert!(xtask.contains("android/src/main/java/dev/rune"));
+    assert!(!xtask.contains("anomalyco/rune/{rev}"));
+    assert!(!xtask.contains("fn read_rune_rev"));
+}
+
+#[test]
+fn android_xtask_follows_git_and_path_pins() {
+    let opts = opts(vec![Platform::Android], vec![]);
+
+    let custom_pins = ResolvedPins {
+        source: RuneSource::Git {
+            url: "https://github.com/example/rune-fork".into(),
+            rev: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef".into(),
+        },
+        patches: FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect(),
+    };
+    let custom_ctx = ProjectCtx::new(&opts, &custom_pins);
+    let custom_root = template::root_cargo_toml(&custom_ctx);
+    assert!(custom_root.contains("git = \"https://github.com/example/rune-fork\""));
+    assert!(custom_root.contains("rev = \"deadbeefdeadbeefdeadbeefdeadbeefdeadbeef\""));
+    let git_xtask = template::xtask_main_rs(&custom_ctx);
+    assert!(git_xtask.contains(r#"extract_quoted(line, "git")"#));
+    assert!(git_xtask.contains(r#"extract_quoted(line, "rev")"#));
+    assert!(git_xtask.contains(r#"extract_quoted(line, "path")"#));
+    assert!(git_xtask.contains("section != \"[workspace.dependencies]\""));
+    assert!(git_xtask.contains("github_raw_url(url, rev, &rel)"));
+    assert!(git_xtask.contains("raw.githubusercontent.com/{rest}/{rev}/{path}"));
+    assert!(git_xtask.contains("fn fnv1a64"));
+    assert!(git_xtask.contains("manifest_dir.join"));
+    assert!(!git_xtask.contains("anomalyco/rune/{rev}"));
+
+    let path_pins = ResolvedPins {
+        source: RuneSource::LocalPath(PathBuf::from("/tmp/rune-checkout")),
+        patches: FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect(),
+    };
+    let path_ctx = ProjectCtx::new(&opts, &path_pins);
+    let root = template::root_cargo_toml(&path_ctx);
+    assert!(root.contains("rune = { path = \"/tmp/rune-checkout/crates/rune\" }"));
+    assert!(!root.contains("rev = \""));
+    let path_xtask = template::xtask_main_rs(&path_ctx);
+    let path_idx = path_xtask
+        .find(r#"extract_quoted(line, "path")"#)
+        .expect("path extract");
+    let git_idx = path_xtask
+        .find(r#"extract_quoted(line, "git")"#)
+        .expect("git extract");
+    assert!(path_idx < git_idx, "path pins must be preferred over git");
+    assert!(path_xtask.contains(r#"rune_crate.join("android/src/main/java/dev/rune")"#));
+    assert!(path_xtask.contains("Using Kotlin host from path pin"));
+    assert!(path_xtask.contains("expected under the path-pinned rune crate"));
 }
 
 #[test]
