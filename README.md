@@ -91,6 +91,18 @@ When enabled, skills are copied only to `.agents/skills/<name>/SKILL.md`:
 - **rune-kit** — components + OpenCode theme
 - **rune-android** — cdylib, manifest, `cargo xtask android`
 
+## Cursor plugin (team marketplace)
+
+This repo is also a Cursor plugin marketplace. The same `skills/` tree is discovered by Cursor when you import the GitHub repo.
+
+1. Push this repository to GitHub (Cursor indexes the default branch).
+2. Install the Cursor GitHub App on the repo (or org) with read access so import and push refresh work.
+3. In the Cursor Dashboard go to **Settings → Plugins → Import** under Team Marketplaces.
+4. Paste `https://github.com/involvex/create-rune-app`, review the `create-rune-app` plugin, then save.
+5. Mark the plugin **Required** for your team if cloud agents should receive the skills automatically; otherwise install it from the Marketplace panel.
+
+Shipped skills: `rune-ui`, `rune-cli`, `rune-kit`, `rune-android`.
+
 ## Develop this repo
 
 ```sh

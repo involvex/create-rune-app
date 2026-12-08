@@ -1,0 +1,26 @@
+{
+  "name": "create-rune-app",
+  "displayName": "create-rune-app",
+  "version": "0.1.0",
+  "description": "Rune desktop + Android agent skills: native UI, CLI pins, rune-kit / OpenCode theme, and Android packaging.",
+  "author": {
+    "name": "Involvex",
+    "email": "39644169+involvex@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/involvex/create-rune-app",
+  "repository": "https://github.com/involvex/create-rune-app",
+  "license": "MIT",
+  "keywords": [
+    "rune",
+    "android",
+    "desktop",
+    "scaffold",
+    "skills"
+  ],
+  "category": "developer-tools",
+  "tags": [
+    "rune",
+    "native-ui",
+    "android"
+  ]
+}

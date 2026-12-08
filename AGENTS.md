@@ -9,7 +9,8 @@
 ## Layout
 
 - `src/` — CLI, pin resolver, scaffold writer, template renderers
-- `skills/` — source-of-truth agent skills embedded into generated apps
+- `skills/` — source-of-truth agent skills embedded into generated apps (also Cursor plugin skills)
+- `.cursor-plugin/` — Cursor marketplace + plugin manifests for GitHub import
 - `tests/scaffold.rs` — offline scaffold assertions
 
 ## Conventions

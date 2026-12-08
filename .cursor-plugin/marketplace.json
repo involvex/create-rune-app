@@ -1,0 +1,17 @@
+{
+  "name": "create-rune-app",
+  "owner": {
+    "name": "Involvex",
+    "email": "39644169+involvex@users.noreply.github.com"
+  },
+  "metadata": {
+    "description": "Rune desktop + Android skills for create-rune-app projects"
+  },
+  "plugins": [
+    {
+      "name": "create-rune-app",
+      "source": "./",
+      "description": "Rune desktop + Android agent skills: native UI, CLI pins, rune-kit / OpenCode theme, and Android packaging."
+    }
+  ]
+}
