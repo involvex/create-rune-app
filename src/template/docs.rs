@@ -20,11 +20,13 @@ pub fn project_readme(ctx: &ProjectCtx<'_>) -> String {
         out.push_str("## Android\n\nPrerequisites:\n\n");
         out.push_str("- `ANDROID_HOME` with platforms + build-tools (`aapt2`, `d8`, `zipalign`, `apksigner`)\n");
         out.push_str("- Android NDK (`ANDROID_NDK_LATEST_HOME` or `$ANDROID_HOME/ndk/*`)\n");
-        out.push_str("- `kotlinc` and `keytool` on `PATH`\n");
-        out.push_str("- `rustup target add aarch64-linux-android x86_64-linux-android`\n\n");
+        out.push_str("- `kotlinc` and `keytool` on `PATH` (Windows: use the `.bat`/`.cmd` siblings; xtask spawns them via `cmd /C`)\n");
+        out.push_str("- `rustup target add aarch64-linux-android x86_64-linux-android`\n");
+        out.push_str("- Prefer a shared `CARGO_TARGET_DIR` env var; do not set `[build] target-dir` in `.cargo/config.toml`\n\n");
         out.push_str("Build a debug APK (does not install):\n\n```sh\n");
         out.push_str("cargo xtask android --abi arm64-v8a\n");
         out.push_str("# or: cargo xtask android --abi x86_64\n```\n\n");
+        out.push_str("The packager compiles `mobile/android/res` with `aapt2 compile`, then links the `.flat` files.\n\n");
         out.push_str("Then run the printed `adb install` / `am start` commands yourself.\n\n");
     }
 
@@ -70,7 +72,7 @@ pub fn agents_md(ctx: &ProjectCtx<'_>) -> String {
         out.push_str("- `crates/desktop` — thin native binary\n");
     }
     if ctx.has_android {
-        out.push_str("- `mobile/android` — AndroidManifest.xml\n");
+        out.push_str("- `mobile/android` — AndroidManifest.xml + adaptive icon `res/`\n");
         out.push_str("- `xtask` — cross-platform APK packager\n");
     }
     if !ctx.opts.skills.is_empty() {
@@ -87,6 +89,7 @@ pub fn agents_md(ctx: &ProjectCtx<'_>) -> String {
     out.push_str("## Gotchas\n\n");
     out.push_str("- Do not vendor Rune Kotlin sources; xtask fetches them for the pinned rev.\n");
     out.push_str("- Do not run `adb install` / `am start` from agents; print the commands instead.\n");
+    out.push_str("- Prefer shared `CARGO_TARGET_DIR`; avoid `[build] target-dir` in `.cargo/config.toml`.\n");
     out.push_str("- Project skill `rune-ui` is the native UI skill; it is not the personal OpenCode ui-outline skill.\n");
     out.push('\n');
 

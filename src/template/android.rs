@@ -17,6 +17,8 @@ pub fn android_manifest(ctx: &ProjectCtx<'_>) -> String {
 
     <application
         android:label="{label}"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
         android:hasCode="true">
         <uses-library
@@ -46,3 +48,40 @@ pub fn android_manifest(ctx: &ProjectCtx<'_>) -> String {
 "#
     )
 }
+
+/// Relative paths under `mobile/android/res/` and their contents (adaptive XML icons).
+pub fn android_res_files() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("values/colors.xml", COLORS_XML),
+        ("drawable/ic_launcher_foreground.xml", FOREGROUND_XML),
+        ("mipmap-anydpi-v26/ic_launcher.xml", ADAPTIVE_ICON_XML),
+        ("mipmap-anydpi-v26/ic_launcher_round.xml", ADAPTIVE_ICON_XML),
+    ]
+}
+
+const COLORS_XML: &str = r##"<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#000000</color>
+    <color name="ic_launcher_foreground">#39D353</color>
+</resources>
+"##;
+
+const FOREGROUND_XML: &str = r##"<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Simple prompt caret '>' in the adaptive safe zone -->
+    <path
+        android:fillColor="#39D353"
+        android:pathData="M34,28 L74,54 L34,80 L34,68 L58,54 L34,40 Z" />
+</vector>
+"##;
+
+const ADAPTIVE_ICON_XML: &str = r##"<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+"##;

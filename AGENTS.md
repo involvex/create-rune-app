@@ -25,6 +25,8 @@
 - `rune new` has no template flag; this tool replaces it for desktop + Android workspaces.
 - Personal `~/.claude/skills/rune-ui` is the OpenCode ui-outline grammar; project `rune-ui` is the native UI skill.
 - Generated xtask uses `env::set_var` (edition 2024 unsafe) only before spawning cargo.
+- Generated xtask honors `CARGO_TARGET_DIR`, spawns Windows `.bat`/`.cmd` via `cmd /C`, and `aapt2 compile`s `mobile/android/res` before link.
+- Prefer shared `CARGO_TARGET_DIR`; do not scaffold `[build] target-dir` into `.cargo/config.toml`.
 
 ## Current work
 

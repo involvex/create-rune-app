@@ -148,6 +148,12 @@ fn write_project(root: &Path, ctx: &ProjectCtx<'_>) -> Result<()> {
             root.join("mobile/android/AndroidManifest.xml"),
             template::android_manifest(ctx),
         )?;
+        for (rel, body) in template::android_res_files() {
+            write(
+                root.join("mobile/android/res").join(rel),
+                body.to_string(),
+            )?;
+        }
         write(
             root.join("xtask/Cargo.toml"),
             template::xtask_cargo_toml(ctx),

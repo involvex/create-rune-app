@@ -7,7 +7,7 @@ mod docs;
 mod workspace;
 mod xtask;
 
-pub use android::android_manifest;
+pub use android::{android_manifest, android_res_files};
 pub use app::{app_cargo_toml, app_lib_rs, app_view_rs};
 pub use desktop::{desktop_cargo_toml, desktop_main_rs};
 pub use docs::{agents_md, gitignore, project_readme};
