@@ -4,10 +4,35 @@ use std::path::PathBuf;
 
 use anyhow::{Result, bail};
 use clap::Parser;
-use dialoguer::{Confirm, Input, MultiSelect};
+use dialoguer::{Confirm, Input, MultiSelect, Select};
 
 use crate::name::{default_identifier, validate_identifier, validate_package_name};
 use crate::skills::{SkillId, default_skills_for};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiKind {
+    /// Thin OpenCode / rune-kit shell (default).
+    Kit,
+    /// anomaly-rune-ui Paint + settings chrome (desktop only).
+    Anomaly,
+}
+
+impl UiKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Kit => "kit",
+            Self::Anomaly => "anomaly",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Result<Self> {
+        match raw.trim() {
+            "kit" => Ok(Self::Kit),
+            "anomaly" => Ok(Self::Anomaly),
+            other => bail!("unknown --ui '{other}' (expected kit or anomaly)"),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {
@@ -53,6 +78,7 @@ pub struct Options {
     pub name: String,
     pub identifier: String,
     pub platforms: Vec<Platform>,
+    pub ui: UiKind,
     pub skills: Vec<SkillId>,
     pub git: Option<String>,
     pub rev: Option<String>,
@@ -84,6 +110,10 @@ pub struct Cli {
     /// Platforms to enable: desktop,android
     #[arg(long, value_name = "LIST")]
     pub platforms: Option<String>,
+
+    /// UI layer: kit (default OpenCode shell) or anomaly (desktop-only anomaly-rune-ui)
+    #[arg(long, value_name = "KIND")]
+    pub ui: Option<String>,
 
     /// Agent skills to install under .agents/skills
     #[arg(long, value_name = "LIST")]
@@ -190,6 +220,35 @@ impl Cli {
             vec![Platform::Desktop, Platform::Android]
         };
 
+        let ui = if let Some(raw) = self.ui.as_deref() {
+            UiKind::parse(raw)?
+        } else if interactive {
+            let items = &[
+                "kit — OpenCode / rune-kit shell (default)",
+                "anomaly — anomaly-rune-ui Paint + settings (desktop only)",
+            ];
+            match Select::new()
+                .with_prompt("UI layer")
+                .items(items)
+                .default(0)
+                .interact()?
+            {
+                1 => UiKind::Anomaly,
+                _ => UiKind::Kit,
+            }
+        } else {
+            UiKind::Kit
+        };
+
+        if ui == UiKind::Anomaly {
+            if platforms.contains(&Platform::Android) {
+                bail!("--ui anomaly is desktop-only; omit android from --platforms");
+            }
+            if !platforms.contains(&Platform::Desktop) {
+                bail!("--ui anomaly requires the desktop platform");
+            }
+        }
+
         let skills = if self.no_skills {
             Vec::new()
         } else if let Some(raw) = self.skills {
@@ -198,7 +257,7 @@ impl Cli {
             let available = SkillId::ALL;
             let defaults: Vec<bool> = available
                 .iter()
-                .map(|s| default_skills_for(&platforms).contains(s))
+                .map(|s| default_skills_for(&platforms, ui).contains(s))
                 .collect();
             let labels: Vec<String> = available
                 .iter()
@@ -211,14 +270,15 @@ impl Cli {
                 .interact()?;
             chosen.into_iter().map(|i| available[i]).collect()
         } else {
-            default_skills_for(&platforms)
+            default_skills_for(&platforms, ui)
         };
 
         if interactive {
             let summary = format!(
-                "Create `{}` at {} (platforms: {}; skills: {})?",
+                "Create `{}` at {} (ui: {}; platforms: {}; skills: {})?",
                 name,
                 target.display(),
+                ui.as_str(),
                 platforms
                     .iter()
                     .map(|p| p.as_str())
@@ -248,6 +308,7 @@ impl Cli {
             name,
             identifier,
             platforms,
+            ui,
             skills,
             git: self.git,
             rev: self.rev,

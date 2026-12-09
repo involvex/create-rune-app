@@ -27,7 +27,17 @@ pub fn root_cargo_toml(ctx: &ProjectCtx<'_>) -> String {
             let spec = format!("{{ git = \"{url}\", rev = \"{rev}\" }}");
             out.push_str(&format!("rune = {spec}\n"));
             out.push_str(&format!("rune-kit = {spec}\n"));
-            out.push_str(&format!("rune-theme-opencode = {spec}\n\n"));
+            out.push_str(&format!("rune-theme-opencode = {spec}\n"));
+            if ctx.ui_anomaly {
+                out.push_str(&format!("rune-headless = {spec}\n"));
+                if let Some(ui) = &ctx.pins.anomaly_ui {
+                    out.push_str(&format!(
+                        "anomaly-rune-ui = {{ git = \"{}\", rev = \"{}\" }}\n",
+                        ui.url, ui.rev
+                    ));
+                }
+            }
+            out.push('\n');
             out.push_str(
                 "# Cargo does not inherit [patch.crates-io] from dependencies; keep these on the same URL and rev as `rune`.\n",
             );

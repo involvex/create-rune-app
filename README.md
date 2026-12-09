@@ -38,6 +38,15 @@ cargo create-rune-app my-app \
   --yes
 ```
 
+Desktop-only Anomaly UI (locks Rune to the rev declared by [`anomaly-rune-ui`](https://github.com/anomalyco/anomaly-rune-ui)):
+
+```sh
+cargo create-rune-app my-settings \
+  --platforms desktop \
+  --ui anomaly \
+  --yes
+```
+
 Skip skills with `--no-skills`.
 
 ### Flags
@@ -47,9 +56,10 @@ Skip skills with `--no-skills`.
 | `--name` | Cargo package name (default: directory name) |
 | `--identifier` | Android application id |
 | `--platforms` | `desktop`, `android` (comma-separated) |
-| `--skills` | `rune-ui`, `rune-cli`, `rune-kit`, `rune-android` |
+| `--ui` | `kit` (default OpenCode shell) or `anomaly` (desktop-only) |
+| `--skills` | `rune-ui`, `rune-cli`, `rune-kit`, `rune-android`, `anomaly-rune-ui` |
 | `--no-skills` | Do not copy skills |
-| `--rev` / `--git` / `--path` | Pin or override the Rune source |
+| `--rev` / `--git` / `--path` | Pin or override the Rune source (not with `--ui anomaly`) |
 | `--force` | Allow a non-empty destination |
 | `--no-git` | Skip `git init` |
 | `--no-lockfile` | Skip `cargo generate-lockfile` |
@@ -95,6 +105,7 @@ When enabled, skills are copied only to `.agents/skills/<name>/SKILL.md`:
 - **rune-cli** — `rune dev` / `check` / doctor and pin rules
 - **rune-kit** — components + OpenCode theme
 - **rune-android** — cdylib, manifest, `cargo xtask android`
+- **anomaly-rune-ui** — Paint / SettingsRow (installed with `--ui anomaly`)
 
 ## Cursor plugin (team marketplace)
 
@@ -106,7 +117,7 @@ This repo is also a Cursor plugin marketplace. The same `skills/` tree is discov
 4. Paste `https://github.com/involvex/create-rune-app`, review the `create-rune-app` plugin, then save.
 5. Mark the plugin **Required** for your team if cloud agents should receive the skills automatically; otherwise install it from the Marketplace panel.
 
-Shipped skills: `rune-ui`, `rune-cli`, `rune-kit`, `rune-android`.
+Shipped skills: `rune-ui`, `rune-cli`, `rune-kit`, `rune-android`, `anomaly-rune-ui`.
 
 ## Develop this repo
 

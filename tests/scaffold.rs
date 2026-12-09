@@ -3,9 +3,12 @@
 use std::fs;
 use std::path::PathBuf;
 
-use create_rune_app::args::{Options, Platform};
+use create_rune_app::args::{Options, Platform, UiKind};
 use create_rune_app::name::{default_identifier, validate_identifier, validate_package_name};
-use create_rune_app::pins::{FALLBACK_PATCHES, ResolvedPins, RuneSource, patches_from_manifest};
+use create_rune_app::pins::{
+    AnomalyUiPin, FALLBACK_PATCHES, ResolvedPins, RuneSource, patches_from_manifest,
+    rune_git_pin_from_manifest,
+};
 use create_rune_app::skills::SkillId;
 use create_rune_app::template::{self, ProjectCtx};
 
@@ -16,15 +19,35 @@ fn pins_fixture() -> ResolvedPins {
             rev: "abcdef0123456789abcdef0123456789abcdef01".into(),
         },
         patches: FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect(),
+        anomaly_ui: None,
+    }
+}
+
+fn anomaly_pins_fixture() -> ResolvedPins {
+    ResolvedPins {
+        source: RuneSource::Git {
+            url: "https://github.com/anomalyco/rune".into(),
+            rev: "38e0c245a4c475db2c136aa57733b259cca7cb53".into(),
+        },
+        patches: FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect(),
+        anomaly_ui: Some(AnomalyUiPin {
+            url: "https://github.com/anomalyco/anomaly-rune-ui".into(),
+            rev: "6a2a93f2678aad6aa69612ad16f8e03253068aed".into(),
+        }),
     }
 }
 
 fn opts(platforms: Vec<Platform>, skills: Vec<SkillId>) -> Options {
+    opts_ui(platforms, skills, UiKind::Kit)
+}
+
+fn opts_ui(platforms: Vec<Platform>, skills: Vec<SkillId>, ui: UiKind) -> Options {
     Options {
         target: PathBuf::from("demo-app"),
         name: "demo-app".into(),
         identifier: "com.example.demo_app".into(),
         platforms,
+        ui,
         skills,
         git: None,
         rev: None,
@@ -182,6 +205,7 @@ fn android_xtask_follows_git_and_path_pins() {
             rev: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef".into(),
         },
         patches: FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect(),
+        anomaly_ui: None,
     };
     let custom_ctx = ProjectCtx::new(&opts, &custom_pins);
     let custom_root = template::root_cargo_toml(&custom_ctx);
@@ -201,6 +225,7 @@ fn android_xtask_follows_git_and_path_pins() {
     let path_pins = ResolvedPins {
         source: RuneSource::LocalPath(PathBuf::from("/tmp/rune-checkout")),
         patches: FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect(),
+        anomaly_ui: None,
     };
     let path_ctx = ProjectCtx::new(&opts, &path_pins);
     let root = template::root_cargo_toml(&path_ctx);
@@ -267,7 +292,12 @@ fn desktop_android_writes_skills_only_under_agents() {
     assert!(xtask.contains("windows_runnable"));
     assert!(xtask.contains("cargo_target_dir"));
     assert!(xtask.contains("aapt2") || xtask.contains("compiled-res"));
-    for skill in SkillId::ALL {
+    for skill in [
+        SkillId::RuneUi,
+        SkillId::RuneCli,
+        SkillId::RuneKit,
+        SkillId::RuneAndroid,
+    ] {
         let path = dir
             .path()
             .join(".agents/skills")
@@ -277,6 +307,7 @@ fn desktop_android_writes_skills_only_under_agents() {
         let body = fs::read_to_string(path).unwrap();
         assert!(body.contains("name:"));
     }
+    assert!(!dir.path().join(".agents/skills/anomaly-rune-ui").exists());
 }
 
 #[test]
@@ -290,4 +321,71 @@ naga = { path = "vendor/naga" }
         patches_from_manifest(manifest),
         vec!["naga".to_string(), "winit".to_string()]
     );
+}
+
+#[test]
+fn anomaly_ui_scaffold_wires_paint_and_pins() {
+    let dir = tempfile::tempdir().unwrap();
+    let pins = anomaly_pins_fixture();
+    let opts = opts_ui(
+        vec![Platform::Desktop],
+        vec![SkillId::AnomalyRuneUi, SkillId::RuneCli],
+        UiKind::Anomaly,
+    );
+    let ctx = ProjectCtx::new(&opts, &pins);
+    write_tree(dir.path(), &ctx);
+
+    let root = fs::read_to_string(dir.path().join("Cargo.toml")).unwrap();
+    assert!(root.contains("anomaly-rune-ui = { git"));
+    assert!(root.contains("rune-headless = { git"));
+    assert!(root.contains("rev = \"38e0c245a4c475db2c136aa57733b259cca7cb53\""));
+    assert!(root.contains("rev = \"6a2a93f2678aad6aa69612ad16f8e03253068aed\""));
+
+    let app_toml = fs::read_to_string(dir.path().join("crates/app/Cargo.toml")).unwrap();
+    assert!(app_toml.contains("anomaly-rune-ui = { workspace = true }"));
+    assert!(app_toml.contains("rune-headless = { workspace = true }"));
+
+    let view = fs::read_to_string(dir.path().join("crates/app/src/view.rs")).unwrap();
+    assert!(view.contains("Paint::from_cx"));
+    assert!(view.contains("SettingsRow::new(\"login\""));
+    assert!(!view.contains("rune_theme_opencode::kit"));
+
+    let lib = fs::read_to_string(dir.path().join("crates/app/src/lib.rs")).unwrap();
+    assert!(lib.contains("launch_at_login"));
+    assert!(lib.contains("settings_page_renders_login_row"));
+
+    assert!(
+        dir.path()
+            .join(".agents/skills/anomaly-rune-ui/SKILL.md")
+            .is_file()
+    );
+    assert!(!dir.path().join("mobile/android").exists());
+}
+
+#[test]
+fn rune_git_pin_parser_reads_anomaly_style_manifest() {
+    let manifest = r#"
+[workspace.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "38e0c245a4c475db2c136aa57733b259cca7cb53" }
+"#;
+    let (url, rev) = rune_git_pin_from_manifest(manifest).unwrap();
+    assert_eq!(url, "https://github.com/anomalyco/rune");
+    assert_eq!(rev, "38e0c245a4c475db2c136aa57733b259cca7cb53");
+}
+
+#[test]
+fn cli_rejects_anomaly_with_android() {
+    let argv = vec![
+        "create-rune-app".into(),
+        "demo".into(),
+        "--platforms".into(),
+        "desktop,android".into(),
+        "--ui".into(),
+        "anomaly".into(),
+        "--yes".into(),
+        "--no-skills".into(),
+    ];
+    let cli = create_rune_app::args::Cli::parse_from(&argv);
+    let err = cli.into_options().unwrap_err().to_string();
+    assert!(err.contains("desktop-only"), "{err}");
 }

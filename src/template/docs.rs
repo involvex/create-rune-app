@@ -11,7 +11,11 @@ pub fn project_readme(ctx: &ProjectCtx<'_>) -> String {
     if ctx.has_android {
         out.push_str(" + Android");
     }
-    out.push_str(") using `rune-kit` and the OpenCode theme.\n\n");
+    if ctx.ui_anomaly {
+        out.push_str(") using `anomaly-rune-ui` (Paint + settings chrome).\n\n");
+    } else {
+        out.push_str(") using `rune-kit` and the OpenCode theme.\n\n");
+    }
 
     out.push_str("## Develop (desktop)\n\n```sh\nrune dev\n```\n\n");
     out.push_str("Edit `crates/app/src/view.rs` for live updates. Struct/state or signature changes rebuild and relaunch.\n\n");
@@ -39,9 +43,15 @@ pub fn project_readme(ctx: &ProjectCtx<'_>) -> String {
     match &ctx.pins.source {
         RuneSource::Git { rev, .. } => {
             let short = &rev[..rev.len().min(12)];
-            out.push_str(&format!(
-                "Pinned to Rune `dev` revision `{short}`. Update `rune`, `rune-kit`, `rune-theme-opencode`, and every `[patch.crates-io]` entry together, then run `rune check --pins-only`.\n"
-            ));
+            if ctx.ui_anomaly {
+                out.push_str(&format!(
+                    "Pinned to the Rune revision `{short}` declared by `anomaly-rune-ui`. Keep `anomaly-rune-ui`, `rune`, `rune-kit`, `rune-theme-opencode`, `rune-headless`, and every `[patch.crates-io]` entry on matching revs, then run `rune check --pins-only`.\n"
+                ));
+            } else {
+                out.push_str(&format!(
+                    "Pinned to Rune `dev` revision `{short}`. Update `rune`, `rune-kit`, `rune-theme-opencode`, and every `[patch.crates-io]` entry together, then run `rune check --pins-only`.\n"
+                ));
+            }
         }
         RuneSource::LocalPath(_) => {
             out.push_str("Configured against a local Rune checkout via `path` dependencies.\n");
@@ -85,7 +95,11 @@ pub fn agents_md(ctx: &ProjectCtx<'_>) -> String {
 
     out.push_str("## Conventions\n\n");
     out.push_str("- Keep `rune`, `rune-kit`, `rune-theme-opencode`, and every `[patch.crates-io]` entry on one URL + rev.\n");
-    out.push_str("- Prefer `rune_theme_opencode::kit` semantic colors over raw hex.\n");
+    if ctx.ui_anomaly {
+        out.push_str("- Prefer `Paint` / anomaly-rune-ui components; lock Rune to the anomaly-rune-ui declared rev.\n");
+    } else {
+        out.push_str("- Prefer `rune_theme_opencode::kit` semantic colors over raw hex.\n");
+    }
     out.push_str("- Pad with `Cx::safe_area()` and `Cx::keyboard_inset()`.\n");
     out.push('\n');
 
