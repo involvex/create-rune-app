@@ -27,6 +27,7 @@
 - Generated xtask uses `env::set_var` (edition 2024 unsafe) only before spawning cargo.
 - Generated xtask honors `CARGO_TARGET_DIR`, spawns Windows `.bat`/`.cmd` via `cmd /C`, and `aapt2 compile`s `mobile/android/res` before link.
 - Prefer shared `CARGO_TARGET_DIR`; do not scaffold `[build] target-dir` into `.cargo/config.toml`.
+- Do not add `anomalyco/anomaly-rune-ui` to the default scaffold, `crates/app` deps, or skills: it is alpha/git-pinned only, hard-pins its own Rune rev (and patches), and is desktop settings chrome (`Paint`, settings shell, ⌘K). Apps that want it must pin every Rune crate + `rune-headless` to that crate's rev themselves. A desktop-only `--ui anomaly` opt-in is deferred until explicitly requested.
 
 ## Current work
 
@@ -35,3 +36,5 @@
 ## Learned preferences
 
 ## Learned workspace facts
+
+- Default scaffold stays on thin OpenCode shell + `rune-kit` / `rune-theme-opencode`; keep `anomaly-rune-ui` out unless a later explicit opt-in is requested.
