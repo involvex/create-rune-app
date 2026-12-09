@@ -185,6 +185,8 @@ fn android_xtask_packaging_helpers() {
     assert!(xtask.contains("compiled-res"));
     assert!(xtask.contains(r#"arg("compile")"#));
     assert!(xtask.contains("CARGO_TARGET_DIR"));
+    assert!(xtask.contains("@mipmap/"));
+    assert!(xtask.contains("no .flat files"));
     assert!(xtask.contains("fn read_rune_pin"));
     assert!(xtask.contains("fn github_raw_url"));
     assert!(xtask.contains("enum RunePin"));
@@ -193,6 +195,10 @@ fn android_xtask_packaging_helpers() {
     assert!(xtask.contains("android/src/main/java/dev/rune"));
     assert!(!xtask.contains("anomalyco/rune/{rev}"));
     assert!(!xtask.contains("fn read_rune_rev"));
+
+    let cargo = template::xtask_cargo_toml(&ctx);
+    assert!(cargo.contains(&format!("name = \"{}-xtask\"", ctx.lib_stem)));
+    assert!(!cargo.contains("name = \"xtask\"\npath"));
 }
 
 #[test]

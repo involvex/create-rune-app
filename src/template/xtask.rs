@@ -1,7 +1,9 @@
 use super::ProjectCtx;
 
-pub fn xtask_cargo_toml(_ctx: &ProjectCtx<'_>) -> String {
-    r#"[package]
+pub fn xtask_cargo_toml(ctx: &ProjectCtx<'_>) -> String {
+    // Unique bin name so a shared CARGO_TARGET_DIR cannot overwrite another app's xtask.exe.
+    format!(
+        r#"[package]
 name = "xtask"
 version = "0.1.0"
 edition.workspace = true
@@ -9,12 +11,13 @@ license.workspace = true
 publish = false
 
 [[bin]]
-name = "xtask"
+name = "{bin}-xtask"
 path = "src/main.rs"
 
 [dependencies]
-"#
-    .to_string()
+"#,
+        bin = ctx.lib_stem
+    )
 }
 
 pub fn xtask_main_rs(ctx: &ProjectCtx<'_>) -> String {
@@ -216,6 +219,14 @@ fn run_android(abi: &str, release: bool) -> Result<(), String> {{
         .map(|e| e.path())
         .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("flat"))
         .collect();
+    let manifest_text = fs::read_to_string(&manifest).unwrap_or_default();
+    if flats.is_empty() && manifest_text.contains("@mipmap/") {{
+        return Err(format!(
+            "manifest references @mipmap/ but aapt2 produced no .flat files under {{}}; check {{}}",
+            compiled_res.display(),
+            res_dir.display()
+        ));
+    }}
     let mut link = Command::new(&aapt2);
     link.arg("link")
         .arg("-I")
