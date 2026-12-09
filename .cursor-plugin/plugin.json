@@ -2,7 +2,7 @@
   "name": "create-rune-app",
   "displayName": "create-rune-app",
   "version": "0.1.0",
-  "description": "Rune desktop + Android agent skills: native UI, CLI pins, rune-kit / OpenCode theme, and Android packaging.",
+  "description": "Rune desktop + Android agent skills: native UI, CLI pins, rune-kit / OpenCode theme, Android packaging, and optional anomaly-rune-ui.",
   "author": {
     "name": "Involvex",
     "email": "39644169+involvex@users.noreply.github.com"

@@ -2,7 +2,7 @@
 
 use anyhow::{Result, bail};
 
-use crate::args::Platform;
+use crate::args::{Platform, UiKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SkillId {
@@ -10,14 +10,16 @@ pub enum SkillId {
     RuneCli,
     RuneKit,
     RuneAndroid,
+    AnomalyRuneUi,
 }
 
 impl SkillId {
-    pub const ALL: [SkillId; 4] = [
+    pub const ALL: [SkillId; 5] = [
         SkillId::RuneUi,
         SkillId::RuneCli,
         SkillId::RuneKit,
         SkillId::RuneAndroid,
+        SkillId::AnomalyRuneUi,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -26,6 +28,7 @@ impl SkillId {
             Self::RuneCli => "rune-cli",
             Self::RuneKit => "rune-kit",
             Self::RuneAndroid => "rune-android",
+            Self::AnomalyRuneUi => "anomaly-rune-ui",
         }
     }
 
@@ -35,6 +38,7 @@ impl SkillId {
             Self::RuneCli => "rune dev / check / doctor and pin rules",
             Self::RuneKit => "rune-kit + OpenCode theme tokens",
             Self::RuneAndroid => "cdylib, manifest, cargo xtask android",
+            Self::AnomalyRuneUi => "Paint, SettingsRow, anomaly pin lock",
         }
     }
 
@@ -46,8 +50,9 @@ impl SkillId {
                 "rune-cli" => Self::RuneCli,
                 "rune-kit" => Self::RuneKit,
                 "rune-android" => Self::RuneAndroid,
+                "anomaly-rune-ui" => Self::AnomalyRuneUi,
                 other => bail!(
-                    "unknown skill '{other}' (expected rune-ui, rune-cli, rune-kit, rune-android)"
+                    "unknown skill '{other}' (expected rune-ui, rune-cli, rune-kit, rune-android, anomaly-rune-ui)"
                 ),
             };
             if !out.contains(&skill) {
@@ -63,13 +68,17 @@ impl SkillId {
             Self::RuneCli => include_str!("../skills/rune-cli/SKILL.md"),
             Self::RuneKit => include_str!("../skills/rune-kit/SKILL.md"),
             Self::RuneAndroid => include_str!("../skills/rune-android/SKILL.md"),
+            Self::AnomalyRuneUi => include_str!("../skills/anomaly-rune-ui/SKILL.md"),
         }
     }
 }
 
-/// Default skill set: always include ui/cli/kit; android only when that platform is selected.
-pub fn default_skills_for(platforms: &[Platform]) -> Vec<SkillId> {
-    let mut skills = vec![SkillId::RuneUi, SkillId::RuneCli, SkillId::RuneKit];
+/// Default skill set: kit UI for the OpenCode shell; anomaly skill when `--ui anomaly`.
+pub fn default_skills_for(platforms: &[Platform], ui: UiKind) -> Vec<SkillId> {
+    let mut skills = match ui {
+        UiKind::Kit => vec![SkillId::RuneUi, SkillId::RuneCli, SkillId::RuneKit],
+        UiKind::Anomaly => vec![SkillId::AnomalyRuneUi, SkillId::RuneUi, SkillId::RuneCli],
+    };
     if platforms.contains(&Platform::Android) {
         skills.push(SkillId::RuneAndroid);
     }
@@ -86,10 +95,15 @@ mod tests {
             SkillId::parse_list("rune-ui,rune-cli").unwrap(),
             vec![SkillId::RuneUi, SkillId::RuneCli]
         );
-        let desktop = default_skills_for(&[Platform::Desktop]);
+        let desktop = default_skills_for(&[Platform::Desktop], UiKind::Kit);
         assert!(!desktop.contains(&SkillId::RuneAndroid));
-        let both = default_skills_for(&[Platform::Desktop, Platform::Android]);
+        assert!(!desktop.contains(&SkillId::AnomalyRuneUi));
+        let both = default_skills_for(&[Platform::Desktop, Platform::Android], UiKind::Kit);
         assert!(both.contains(&SkillId::RuneAndroid));
+        let anomaly = default_skills_for(&[Platform::Desktop], UiKind::Anomaly);
+        assert!(anomaly.contains(&SkillId::AnomalyRuneUi));
+        assert!(!anomaly.contains(&SkillId::RuneKit));
+        assert!(!anomaly.contains(&SkillId::RuneAndroid));
     }
 
     #[test]

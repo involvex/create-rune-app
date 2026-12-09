@@ -6,6 +6,13 @@ pub fn app_cargo_toml(ctx: &ProjectCtx<'_>) -> String {
     } else {
         r#"crate-type = ["rlib"]"#
     };
+    let mut deps = String::from(
+        "rune = { workspace = true }\nrune-kit = { workspace = true }\nrune-theme-opencode = { workspace = true }\n",
+    );
+    if ctx.ui_anomaly {
+        deps.push_str("rune-headless = { workspace = true }\n");
+        deps.push_str("anomaly-rune-ui = { workspace = true }\n");
+    }
     format!(
         r#"[package]
 name = "app"
@@ -22,16 +29,18 @@ name = "{lib}"
 hot = ["rune/hot"]
 
 [dependencies]
-rune = {{ workspace = true }}
-rune-kit = {{ workspace = true }}
-rune-theme-opencode = {{ workspace = true }}
-"#,
+{deps}"#,
         lib = ctx.lib_stem,
-        crate_types = crate_types
+        crate_types = crate_types,
+        deps = deps
     )
 }
 
 pub fn app_lib_rs(ctx: &ProjectCtx<'_>) -> String {
+    if ctx.ui_anomaly {
+        return anomaly_lib_rs(ctx);
+    }
+
     let android_block = if ctx.has_android {
         r#"
 
@@ -106,8 +115,89 @@ mod tests {{
     )
 }
 
+fn anomaly_lib_rs(ctx: &ProjectCtx<'_>) -> String {
+    format!(
+        r#"#![forbid(unsafe_code)]
+
+mod view;
+
+use rune::AppSpec;
+
+pub use view::view;
+
+pub const TITLE: &str = "{title}";
+
+#[derive(Default)]
+pub struct State {{
+    pub dark: bool,
+    pub launch_at_login: bool,
+}}
+
+pub fn desktop_spec() -> AppSpec<State> {{
+    AppSpec::new(TITLE, (960.0, 640.0), State::default, view::view)
+}}
+
+#[cfg(test)]
+mod tests {{
+    use super::*;
+    use rune::{{Env, Runtime}};
+
+    #[test]
+    fn settings_page_renders_login_row() {{
+        let mut rt = Runtime::new(State::default(), view::view, (960.0, 640.0), Env::new(true, 2.0));
+        rt.frame(0.0);
+        assert!(rt.find("login").is_some());
+        assert!(rt.find("general").is_some());
+    }}
+
+    #[test]
+    fn tapping_login_switch_toggles_state() {{
+        let mut rt = Runtime::new(State::default(), view::view, (960.0, 640.0), Env::new(true, 2.0));
+        rt.frame(0.0);
+        let (x, y) = rt.find("login").expect("login");
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.launch_at_login);
+    }}
+}}
+"#,
+        title = ctx.title
+    )
+}
+
 pub fn app_view_rs(ctx: &ProjectCtx<'_>) -> String {
-    let _ = ctx;
+    if ctx.ui_anomaly {
+        return anomaly_view_rs();
+    }
+    kit_view_rs()
+}
+
+fn anomaly_view_rs() -> String {
+    r#"//! Hot-patchable anomaly-rune-ui settings page. Prefer editing function bodies under `rune dev`.
+
+use anomaly_rune_ui::{DensityProfile, Paint, SettingsRow, SettingsSection, page};
+use rune::{Cx, El};
+
+use crate::State;
+
+pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+    // `None` follows the system appearance; `Some(bool)` forces light/dark.
+    let appearance = if s.dark { Some(true) } else { None };
+    let p = Paint::from_cx(cx, appearance, DensityProfile::Utility);
+    let startup = SettingsSection::new("startup", "Startup").row(
+        SettingsRow::new("login", "Launch at login")
+            .description("Start when you log in.")
+            .switch(s.launch_at_login, |s: &mut State, on| s.launch_at_login = on)
+            .build(p),
+    );
+    page(p, "general", [startup.build(p)])
+}
+"#
+    .to_string()
+}
+
+fn kit_view_rs() -> String {
     r#"//! Hot-patchable shell. Prefer editing function bodies under `rune dev`.
 
 use rune::{Cx, El, Spring, TextStyle, col, el, row, spacer, text};

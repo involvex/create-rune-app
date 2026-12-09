@@ -14,7 +14,7 @@ pub use docs::{agents_md, gitignore, project_readme};
 pub use workspace::{root_cargo_toml, rune_toml};
 pub use xtask::{xtask_cargo_toml, xtask_main_rs};
 
-use crate::args::{Options, Platform};
+use crate::args::{Options, Platform, UiKind};
 use crate::name::{display_title, lib_stem};
 use crate::pins::{ResolvedPins, RuneSource};
 
@@ -26,6 +26,7 @@ pub struct ProjectCtx<'a> {
     pub lib_stem: String,
     pub has_desktop: bool,
     pub has_android: bool,
+    pub ui_anomaly: bool,
 }
 
 impl<'a> ProjectCtx<'a> {
@@ -37,6 +38,7 @@ impl<'a> ProjectCtx<'a> {
             lib_stem: lib_stem(&opts.name),
             has_desktop: opts.platforms.contains(&Platform::Desktop),
             has_android: opts.platforms.contains(&Platform::Android),
+            ui_anomaly: opts.ui == UiKind::Anomaly,
         }
     }
 

@@ -36,6 +36,7 @@ pub fn run(cli: Cli) -> Result<()> {
 
     println!("Resolving Rune pins...");
     let pins = pins::resolve(
+        opts.ui,
         opts.git.as_deref(),
         opts.rev.as_deref(),
         opts.rune_path.as_deref(),
@@ -98,6 +99,10 @@ fn print_pins(pins: &ResolvedPins) {
         pins::RuneSource::LocalPath(path) => {
             println!("  source: path {}", path.display());
         }
+    }
+    if let Some(ui) = &pins.anomaly_ui {
+        let short = &ui.rev[..ui.rev.len().min(12)];
+        println!("  anomaly-ui: {}@{short}", ui.url);
     }
     println!("  patches: {}", pins.patches.join(", "));
 }
