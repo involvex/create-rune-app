@@ -29,6 +29,7 @@
 - Prefer shared `CARGO_TARGET_DIR`; do not scaffold `[build] target-dir` into `.cargo/config.toml`.
 - Default UI is the OpenCode / `rune-kit` shell. Opt into Anomaly's alpha UI with desktop-only `--ui anomaly` (refuses android, `--path`, and custom `--git`/`--rev`): the scaffolder pins `anomaly-rune-ui` to `main` tip and locks every Rune crate + `rune-headless` + patches to that crate's declared Rune rev.
 - Scaffolded Android xtask bin is `{lib_stem}-xtask` so shared targets cannot clobber another app’s packager.
+- xtask resolves `kotlinc` from PATH, `RUNE_KOTLINC`, or `%LOCALAPPDATA%\\kotlin\\kotlinc\\bin`.
 
 ## Current work
 

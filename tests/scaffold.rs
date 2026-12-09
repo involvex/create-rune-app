@@ -178,6 +178,8 @@ fn android_xtask_packaging_helpers() {
     let opts = opts(vec![Platform::Android], vec![]);
     let ctx = ProjectCtx::new(&opts, &pins);
     let xtask = template::xtask_main_rs(&ctx);
+    assert!(xtask.contains("fn resolve_kotlinc"));
+    assert!(xtask.contains("RUNE_KOTLINC"));
     assert!(xtask.contains("fn windows_runnable"));
     assert!(xtask.contains("fn cargo_target_dir"));
     assert!(xtask.contains("fn script_or_program"));
