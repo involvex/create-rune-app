@@ -22,12 +22,14 @@ On Windows, stock `dx` 0.7.10 often falls back to watch-and-restart. Prefer that
 
 ## Pins
 
-`rune`, `rune-kit`, `rune-theme-opencode`, and every `[patch.crates-io]` entry must share one git URL and one `rev`. Cargo treats each pair as a different source.
+`rune`, `rune-kit`, and `rune-theme-opencode` must share one git URL and one `rev`. Cargo treats each pair as a different source.
+
+Current Rune `dev` (after 16 Dec 2026) has no `[patch.crates-io]` section. If the workspace still has one (an older pin or a local checkout), keep every `[patch.crates-io]` entry on that same URL + rev.
 
 When bumping:
 
 1. Change every `rev` together.
-2. Refresh the patch crate list from that revision's root `Cargo.toml`.
+2. If that revision's root `Cargo.toml` still has `[patch.crates-io]`, refresh the patch crate list from it; otherwise drop the table.
 3. Run `rune check --pins-only`.
 
 ## Config

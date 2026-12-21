@@ -43,18 +43,26 @@ pub fn project_readme(ctx: &ProjectCtx<'_>) -> String {
     match &ctx.pins.source {
         RuneSource::Git { rev, .. } => {
             let short = &rev[..rev.len().min(12)];
+            let patch_note = if ctx.pins.patches.is_empty() {
+                String::new()
+            } else {
+                ", and every `[patch.crates-io]` entry".into()
+            };
             if ctx.ui_anomaly {
                 out.push_str(&format!(
-                    "Pinned to the Rune revision `{short}` declared by `anomaly-rune-ui`. Keep `anomaly-rune-ui`, `rune`, `rune-kit`, `rune-theme-opencode`, `rune-headless`, and every `[patch.crates-io]` entry on matching revs, then run `rune check --pins-only`.\n"
+                    "Pinned to the Rune revision `{short}` declared by `anomaly-rune-ui`. Keep `anomaly-rune-ui`, `rune`, `rune-kit`, `rune-theme-opencode`, `rune-headless`{patch_note} on matching revs, then run `rune check --pins-only`.\n"
                 ));
             } else {
                 out.push_str(&format!(
-                    "Pinned to Rune `dev` revision `{short}`. Update `rune`, `rune-kit`, `rune-theme-opencode`, and every `[patch.crates-io]` entry together, then run `rune check --pins-only`.\n"
+                    "Pinned to Rune `dev` revision `{short}`. Update `rune`, `rune-kit`, `rune-theme-opencode`{patch_note} together, then run `rune check --pins-only`.\n"
                 ));
             }
         }
         RuneSource::LocalPath(_) => {
             out.push_str("Configured against a local Rune checkout via `path` dependencies.\n");
+            if !ctx.pins.patches.is_empty() {
+                out.push_str("Match `[patch.crates-io]` to that checkout's root `Cargo.toml`.\n");
+            }
         }
     }
 
@@ -94,7 +102,11 @@ pub fn agents_md(ctx: &ProjectCtx<'_>) -> String {
     out.push('\n');
 
     out.push_str("## Conventions\n\n");
-    out.push_str("- Keep `rune`, `rune-kit`, `rune-theme-opencode`, and every `[patch.crates-io]` entry on one URL + rev.\n");
+    if ctx.pins.patches.is_empty() {
+        out.push_str("- Keep `rune`, `rune-kit`, and `rune-theme-opencode` on one URL + rev.\n");
+    } else {
+        out.push_str("- Keep `rune`, `rune-kit`, `rune-theme-opencode`, and every `[patch.crates-io]` entry on one URL + rev.\n");
+    }
     if ctx.ui_anomaly {
         out.push_str("- Prefer `Paint` / anomaly-rune-ui components; lock Rune to the anomaly-rune-ui declared rev.\n");
     } else {

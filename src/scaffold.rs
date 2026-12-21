@@ -104,7 +104,11 @@ fn print_pins(pins: &ResolvedPins) {
         let short = &ui.rev[..ui.rev.len().min(12)];
         println!("  anomaly-ui: {}@{short}", ui.url);
     }
-    println!("  patches: {}", pins.patches.join(", "));
+    if pins.patches.is_empty() {
+        println!("  patches: none");
+    } else {
+        println!("  patches: {}", pins.patches.join(", "));
+    }
 }
 
 fn write_project(root: &Path, ctx: &ProjectCtx<'_>) -> Result<()> {

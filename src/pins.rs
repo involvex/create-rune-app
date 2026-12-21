@@ -1,4 +1,4 @@
-//! Resolve the Rune git revision and required `[patch.crates-io]` crate names.
+//! Resolve the Rune git revision and any `[patch.crates-io]` crate names.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -10,19 +10,6 @@ use crate::args::UiKind;
 
 pub const DEFAULT_REPO_URL: &str = "https://github.com/anomalyco/rune";
 pub const ANOMALY_UI_REPO_URL: &str = "https://github.com/anomalyco/anomaly-rune-ui";
-
-/// Known patch crate names from Rune `dev` when the manifest cannot be fetched.
-pub const FALLBACK_PATCHES: &[&str] = &[
-    "wgpu-hal",
-    "naga",
-    "winit",
-    "sctk-adwaita",
-    "parley_engine",
-    "accesskit_windows",
-    "accesskit_atspi_common",
-    "accesskit_unix",
-    "accesskit_macos",
-];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuneSource {
@@ -115,12 +102,15 @@ fn resolve_kit(
         Some(r) => r.to_string(),
         None => resolve_remote_dev_rev(&url)?,
     };
-    let patches = fetch_patches_for_rev(&url, &rev).unwrap_or_else(|_| {
-        FALLBACK_PATCHES
-            .iter()
-            .map(|s| (*s).to_string())
-            .collect()
-    });
+    let patches = match fetch_patches_for_rev(&url, &rev) {
+        Ok(patches) => patches,
+        Err(err) => {
+            eprintln!(
+                "create-rune-app: note: could not read [patch.crates-io] from {url}@{rev} ({err}); scaffolding without patches"
+            );
+            Vec::new()
+        }
+    };
     Ok(ResolvedPins {
         source: RuneSource::Git { url, rev },
         patches,
@@ -216,12 +206,9 @@ fn github_raw_url(git_url: &str, rev: &str, path: &str) -> Option<String> {
 
 pub fn patches_from_manifest(manifest: &str) -> Vec<String> {
     let Ok(parsed) = toml::from_str::<ManifestPatches>(manifest) else {
-        return FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect();
+        return Vec::new();
     };
     let mut names: Vec<String> = parsed.patch.crates_io.keys().cloned().collect();
-    if names.is_empty() {
-        return FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect();
-    }
     names.sort();
     names
 }
@@ -271,10 +258,15 @@ naga = { path = "vendor/naga" }
     }
 
     #[test]
-    fn fallback_when_missing_patch() {
+    fn empty_when_missing_patch() {
         let patches = patches_from_manifest("[package]\nname = \"x\"\n");
-        assert!(patches.contains(&"winit".to_string()));
-        assert_eq!(patches.len(), FALLBACK_PATCHES.len());
+        assert!(patches.is_empty());
+    }
+
+    #[test]
+    fn empty_when_manifest_unparseable() {
+        let patches = patches_from_manifest("this is not toml [[[");
+        assert!(patches.is_empty());
     }
 
     #[test]
