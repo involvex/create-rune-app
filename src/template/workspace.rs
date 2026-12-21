@@ -37,13 +37,15 @@ pub fn root_cargo_toml(ctx: &ProjectCtx<'_>) -> String {
                     ));
                 }
             }
-            out.push('\n');
-            out.push_str(
-                "# Cargo does not inherit [patch.crates-io] from dependencies; keep these on the same URL and rev as `rune`.\n",
-            );
-            out.push_str("[patch.crates-io]\n");
-            for patch in &ctx.pins.patches {
-                out.push_str(&format!("{patch} = {spec}\n"));
+            if !ctx.pins.patches.is_empty() {
+                out.push('\n');
+                out.push_str(
+                    "# Cargo does not inherit [patch.crates-io] from dependencies; keep these on the same URL and rev as `rune`.\n",
+                );
+                out.push_str("[patch.crates-io]\n");
+                for patch in &ctx.pins.patches {
+                    out.push_str(&format!("{patch} = {spec}\n"));
+                }
             }
         }
         RuneSource::LocalPath(root) => {
@@ -51,22 +53,25 @@ pub fn root_cargo_toml(ctx: &ProjectCtx<'_>) -> String {
             out.push_str(&format!("rune = {{ path = \"{root}/crates/rune\" }}\n"));
             out.push_str(&format!("rune-kit = {{ path = \"{root}/crates/rune-kit\" }}\n"));
             out.push_str(&format!(
-                "rune-theme-opencode = {{ path = \"{root}/themes/opencode\" }}\n\n"
+                "rune-theme-opencode = {{ path = \"{root}/themes/opencode\" }}\n"
             ));
-            out.push_str(
-                "# Cargo does not inherit [patch.crates-io] from dependencies; match Rune's root Cargo.toml.\n",
-            );
-            out.push_str("[patch.crates-io]\n");
-            for patch in &ctx.pins.patches {
-                out.push_str(&format!(
-                    "{patch} = {{ path = \"{root}/vendor/{patch}\" }}\n"
-                ));
+            if !ctx.pins.patches.is_empty() {
+                out.push('\n');
+                out.push_str(
+                    "# Cargo does not inherit [patch.crates-io] from dependencies; match Rune's root Cargo.toml.\n",
+                );
+                out.push_str("[patch.crates-io]\n");
+                for patch in &ctx.pins.patches {
+                    out.push_str(&format!(
+                        "{patch} = {{ path = \"{root}/vendor/{patch}\" }}\n"
+                    ));
+                }
             }
         }
     }
 
     out.push_str(
-        "\n[profile.rune-hot]\ninherits = \"dev\"\ndebug = 0\nincremental = true\n\n[profile.rune-hot.package.png]\nopt-level = 3\n\n[profile.rune-hot.package.fdeflate]\nopt-level = 3\n",
+        "\n[profile.rune-hot]\ninherits = \"dev\"\ndebug = 0\nincremental = true\n",
     );
     out
 }

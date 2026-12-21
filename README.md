@@ -1,6 +1,6 @@
 # create-rune-app
 
-Scaffold a standalone [Rune](https://github.com/anomalyco/rune) workspace for **desktop + Android**, with an OpenCode / Graft-style shell (`rune-kit` + `rune-theme-opencode`), correct `[patch.crates-io]` pins, and optional project agent skills under `.agents/skills`.
+Scaffold a standalone [Rune](https://github.com/anomalyco/rune) workspace for **desktop + Android**, with an OpenCode / Graft-style shell (`rune-kit` + `rune-theme-opencode`), matching Rune pins, and optional project agent skills under `.agents/skills`. Current Rune (`dev` after 16 Dec 2026) and `anomaly-rune-ui` have no `[patch.crates-io]` table; the scaffolder emits one only when the pinned root `Cargo.toml` still declares patches.
 
 Upstream `rune new` only writes a minimal desktop switch app and has no custom-template flag. This CLI fills that gap.
 
@@ -69,7 +69,7 @@ Skip skills with `--no-skills`.
 
 ```text
 my-app/
-  Cargo.toml              # workspace + identical Rune rev on rune / kit / theme / patches
+  Cargo.toml              # workspace + identical Rune rev on rune / kit / theme (patches if the pin still has them)
   rune.toml
   crates/app/             # shared UI (cdylib when Android is enabled)
   crates/desktop/         # thin rune::run binary

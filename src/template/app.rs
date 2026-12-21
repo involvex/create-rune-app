@@ -261,7 +261,7 @@ fn nav_item(k: &Kit, label: &str, key: &str, selected: bool, index: usize) -> El
         )
 }
 
-pub fn view(s: &State, cx: &mut Cx) -> El {
+pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let dark = cx.system_dark();
     let k = rune_theme_opencode::kit(dark);
     let [top, right, bottom, left] = cx.safe_area();
@@ -296,7 +296,7 @@ pub fn view(s: &State, cx: &mut Cx) -> El {
         .key("sidebar")
         .w(SIDEBAR_W)
         .h_full()
-        .p(8.0)
+        .padding(8.0)
         .gap(4.0)
         .fill(k.c.bg_base)
         .child(nav_item(&k, "Home", "nav-home", s.nav == 0, 0))
@@ -313,7 +313,7 @@ pub fn view(s: &State, cx: &mut Cx) -> El {
         .key("content")
         .w_full()
         .h_full()
-        .p(20.0)
+        .padding(20.0)
         .gap(16.0)
         .fill(k.c.layer_01)
         .child(text(body_copy).font(FONT_UI).color(k.c.text_muted))
@@ -321,7 +321,7 @@ pub fn view(s: &State, cx: &mut Cx) -> El {
             col()
                 .key("card")
                 .w(320.0)
-                .p(16.0)
+                .padding(16.0)
                 .gap(12.0)
                 .radius(RADIUS)
                 .fill(k.c.bg_base)
@@ -339,7 +339,7 @@ pub fn view(s: &State, cx: &mut Cx) -> El {
     let body = row()
         .key("body")
         .w_full()
-        .grow()
+        .grow(1.0)
         .child(sidebar)
         .child(el().w(1.0).h_full().fill(k.c.border_muted))
         .child(content);

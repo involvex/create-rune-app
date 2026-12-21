@@ -6,11 +6,18 @@ use std::path::PathBuf;
 use create_rune_app::args::{Options, Platform, UiKind};
 use create_rune_app::name::{default_identifier, validate_identifier, validate_package_name};
 use create_rune_app::pins::{
-    AnomalyUiPin, FALLBACK_PATCHES, ResolvedPins, RuneSource, patches_from_manifest,
-    rune_git_pin_from_manifest,
+    AnomalyUiPin, ResolvedPins, RuneSource, patches_from_manifest, rune_git_pin_from_manifest,
 };
 use create_rune_app::skills::SkillId;
 use create_rune_app::template::{self, ProjectCtx};
+
+const LEGACY_PATCHES: &[&str] = &[
+    "naga",
+    "parley_engine",
+    "sctk-adwaita",
+    "wgpu-hal",
+    "winit",
+];
 
 fn pins_fixture() -> ResolvedPins {
     ResolvedPins {
@@ -18,7 +25,7 @@ fn pins_fixture() -> ResolvedPins {
             url: "https://github.com/anomalyco/rune".into(),
             rev: "abcdef0123456789abcdef0123456789abcdef01".into(),
         },
-        patches: FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect(),
+        patches: vec![],
         anomaly_ui: None,
     }
 }
@@ -29,7 +36,7 @@ fn anomaly_pins_fixture() -> ResolvedPins {
             url: "https://github.com/anomalyco/rune".into(),
             rev: "38e0c245a4c475db2c136aa57733b259cca7cb53".into(),
         },
-        patches: FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect(),
+        patches: vec![],
         anomaly_ui: Some(AnomalyUiPin {
             url: "https://github.com/anomalyco/anomaly-rune-ui".into(),
             rev: "6a2a93f2678aad6aa69612ad16f8e03253068aed".into(),
@@ -142,14 +149,30 @@ fn workspace_manifest_shares_one_rev() {
     assert!(toml.contains("rune = { git"));
     assert!(toml.contains("rune-kit = { git"));
     assert!(toml.contains("rune-theme-opencode = { git"));
-    for patch in FALLBACK_PATCHES {
-        assert!(
-            toml.contains(&format!("{patch} = {{ git")),
-            "missing patch {patch}"
-        );
-    }
+    assert!(!toml.contains("[patch.crates-io]"));
+    assert!(toml.contains("[profile.rune-hot]"));
+    assert!(!toml.contains("package.png"));
+    assert!(!toml.contains("package.fdeflate"));
     let count = toml.matches("abcdef0123456789abcdef0123456789abcdef01").count();
-    assert!(count >= 3 + FALLBACK_PATCHES.len());
+    assert_eq!(count, 3);
+}
+
+#[test]
+fn kit_view_matches_current_rune_el_api() {
+    let pins = pins_fixture();
+    let opts = opts(vec![Platform::Desktop], vec![]);
+    let ctx = ProjectCtx::new(&opts, &pins);
+    let view = template::app_view_rs(&ctx);
+    assert!(view.contains("cx: &mut Cx<State>"));
+    assert!(view.contains(".padding(8.0)"));
+    assert!(view.contains(".padding(20.0)"));
+    assert!(view.contains(".padding(16.0)"));
+    assert!(view.contains(".grow(1.0)"));
+    assert!(!view.contains(".grow()"));
+
+    let desktop = template::desktop_main_rs(&ctx);
+    assert!(desktop.contains("rune::run(demo_app::desktop_spec())"));
+    assert!(!desktop.contains("rune::run(app::desktop_spec())"));
 }
 
 #[test]
@@ -212,7 +235,7 @@ fn android_xtask_follows_git_and_path_pins() {
             url: "https://github.com/example/rune-fork".into(),
             rev: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef".into(),
         },
-        patches: FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect(),
+        patches: vec![],
         anomaly_ui: None,
     };
     let custom_ctx = ProjectCtx::new(&opts, &custom_pins);
@@ -232,13 +255,14 @@ fn android_xtask_follows_git_and_path_pins() {
 
     let path_pins = ResolvedPins {
         source: RuneSource::LocalPath(PathBuf::from("/tmp/rune-checkout")),
-        patches: FALLBACK_PATCHES.iter().map(|s| (*s).to_string()).collect(),
+        patches: vec![],
         anomaly_ui: None,
     };
     let path_ctx = ProjectCtx::new(&opts, &path_pins);
     let root = template::root_cargo_toml(&path_ctx);
     assert!(root.contains("rune = { path = \"/tmp/rune-checkout/crates/rune\" }"));
     assert!(!root.contains("rev = \""));
+    assert!(!root.contains("[patch.crates-io]"));
     let path_xtask = template::xtask_main_rs(&path_ctx);
     let path_idx = path_xtask
         .find(r#"extract_quoted(line, "path")"#)
@@ -329,6 +353,76 @@ naga = { path = "vendor/naga" }
         patches_from_manifest(manifest),
         vec!["naga".to_string(), "winit".to_string()]
     );
+    assert!(patches_from_manifest("[workspace]\nmembers = []\n").is_empty());
+}
+
+#[test]
+fn empty_patches_omit_patch_table() {
+    let pins = pins_fixture();
+    let opts = opts(vec![Platform::Desktop], vec![]);
+    let ctx = ProjectCtx::new(&opts, &pins);
+    let toml = template::root_cargo_toml(&ctx);
+    assert!(!toml.contains("[patch.crates-io]"));
+    let readme = template::project_readme(&ctx);
+    assert!(!readme.contains("[patch.crates-io]"));
+    let agents = template::agents_md(&ctx);
+    assert!(!agents.contains("[patch.crates-io]"));
+
+    let path_pins = ResolvedPins {
+        source: RuneSource::LocalPath(PathBuf::from("/tmp/rune-checkout")),
+        patches: vec![],
+        anomaly_ui: None,
+    };
+    let path_ctx = ProjectCtx::new(&opts, &path_pins);
+    let path_toml = template::root_cargo_toml(&path_ctx);
+    assert!(!path_toml.contains("[patch.crates-io]"));
+}
+
+#[test]
+fn legacy_patches_emit_patch_table() {
+    let patches: Vec<String> = LEGACY_PATCHES.iter().map(|s| (*s).to_string()).collect();
+    let opts = opts(vec![Platform::Desktop], vec![]);
+
+    let git_pins = ResolvedPins {
+        source: RuneSource::Git {
+            url: "https://github.com/anomalyco/rune".into(),
+            rev: "89d88abc837098700409a1cd22e58a345934b136".into(),
+        },
+        patches: patches.clone(),
+        anomaly_ui: None,
+    };
+    let git_ctx = ProjectCtx::new(&opts, &git_pins);
+    let git_toml = template::root_cargo_toml(&git_ctx);
+    assert!(git_toml.contains("[patch.crates-io]"));
+    for patch in LEGACY_PATCHES {
+        assert!(
+            git_toml.contains(&format!(
+                "{patch} = {{ git = \"https://github.com/anomalyco/rune\", rev = \"89d88abc837098700409a1cd22e58a345934b136\" }}"
+            )),
+            "missing git patch {patch}"
+        );
+    }
+    let git_readme = template::project_readme(&git_ctx);
+    assert!(git_readme.contains("[patch.crates-io]"));
+    let git_agents = template::agents_md(&git_ctx);
+    assert!(git_agents.contains("[patch.crates-io]"));
+
+    let path_pins = ResolvedPins {
+        source: RuneSource::LocalPath(PathBuf::from("/tmp/rune-checkout")),
+        patches,
+        anomaly_ui: None,
+    };
+    let path_ctx = ProjectCtx::new(&opts, &path_pins);
+    let path_toml = template::root_cargo_toml(&path_ctx);
+    assert!(path_toml.contains("[patch.crates-io]"));
+    for patch in LEGACY_PATCHES {
+        assert!(
+            path_toml.contains(&format!(
+                "{patch} = {{ path = \"/tmp/rune-checkout/vendor/{patch}\" }}"
+            )),
+            "missing path patch {patch}"
+        );
+    }
 }
 
 #[test]
@@ -348,6 +442,7 @@ fn anomaly_ui_scaffold_wires_paint_and_pins() {
     assert!(root.contains("rune-headless = { git"));
     assert!(root.contains("rev = \"38e0c245a4c475db2c136aa57733b259cca7cb53\""));
     assert!(root.contains("rev = \"6a2a93f2678aad6aa69612ad16f8e03253068aed\""));
+    assert!(!root.contains("[patch.crates-io]"));
 
     let app_toml = fs::read_to_string(dir.path().join("crates/app/Cargo.toml")).unwrap();
     assert!(app_toml.contains("anomaly-rune-ui = { workspace = true }"));

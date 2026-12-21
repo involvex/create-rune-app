@@ -22,12 +22,15 @@ rune = { workspace = true }
     .to_string()
 }
 
-pub fn desktop_main_rs(_ctx: &ProjectCtx<'_>) -> String {
-    r#"#![forbid(unsafe_code)]
+pub fn desktop_main_rs(ctx: &ProjectCtx<'_>) -> String {
+    format!(
+        r#"#![forbid(unsafe_code)]
 
-fn main() {
-    rune::run(app::desktop_spec());
-}
-"#
-    .to_string()
+fn main() {{
+    // Package is `app`; the lib stem is `{lib}` for Android `dev.rune.lib_name`.
+    rune::run({lib}::desktop_spec());
+}}
+"#,
+        lib = ctx.lib_stem
+    )
 }

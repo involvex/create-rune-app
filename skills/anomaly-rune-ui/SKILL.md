@@ -10,8 +10,10 @@ description: >-
 # anomaly-rune-ui (opt-in)
 
 This project pins `anomaly-rune-ui` and every Rune crate (`rune`, `rune-kit`,
-`rune-theme-opencode`, `rune-headless`, and `[patch.crates-io]`) to the **same
-Rune rev that anomaly-rune-ui declares**. Do not bump Rune independently.
+`rune-theme-opencode`, `rune-headless`) to the **same Rune rev that
+anomaly-rune-ui declares**. Do not bump Rune independently. Current
+`anomaly-rune-ui` `main` and the Rune rev it pins have no `[patch.crates-io]`
+table. If the workspace still has one, keep those entries on that same Rune rev.
 
 ## Entry point
 
@@ -34,7 +36,8 @@ page(p, "general", [section.build(p)])
 - Density: `Utility`, `Vault`, or `Workspace` — pick one profile per window.
 - Desktop only: this skill is not for Android scaffolds.
 - When bumping: move the `anomaly-rune-ui` git `rev`, then copy that rev's Rune
-  URL + rev + patch table into the workspace `Cargo.toml`, then `rune check`.
+  URL + rev into the workspace `Cargo.toml`. Copy a `[patch.crates-io]` table
+  only if that crate's manifest still declares one. Then `rune check`.
 
 ## Verify
 

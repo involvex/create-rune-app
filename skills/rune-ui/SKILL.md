@@ -14,6 +14,8 @@ Views live in `crates/app/src/view.rs`. Under `rune dev`, only function-body edi
 ## Layout rules
 
 - Prefer `col` / `row` / `el` / `text` from `rune`.
+- View signature is `fn view(s: &State, cx: &mut Cx<State>) -> El`.
+- Pad uniformly with `.padding(..)`; grow with `.grow(1.0)`.
 - Pad with `Cx::safe_area()` and `bottom.max(cx.keyboard_inset())` so Android insets work; desktop insets are zero.
 - Use critically damped springs (`Spring::new(duration, 0.0)` / kit motion). Bounce stays at `0`.
 - Shell chrome: ~28px title strip on macOS/Windows, 50px toolbar, ~200px sidebar, 1px hairlines, 12px Inter via the OpenCode kit.
