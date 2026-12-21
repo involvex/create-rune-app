@@ -71,7 +71,7 @@ pub fn root_cargo_toml(ctx: &ProjectCtx<'_>) -> String {
     }
 
     out.push_str(
-        "\n[profile.rune-hot]\ninherits = \"dev\"\ndebug = 0\nincremental = true\n\n[profile.rune-hot.package.png]\nopt-level = 3\n\n[profile.rune-hot.package.fdeflate]\nopt-level = 3\n",
+        "\n[profile.rune-hot]\ninherits = \"dev\"\ndebug = 0\nincremental = true\n",
     );
     out
 }

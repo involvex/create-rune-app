@@ -150,8 +150,29 @@ fn workspace_manifest_shares_one_rev() {
     assert!(toml.contains("rune-kit = { git"));
     assert!(toml.contains("rune-theme-opencode = { git"));
     assert!(!toml.contains("[patch.crates-io]"));
+    assert!(toml.contains("[profile.rune-hot]"));
+    assert!(!toml.contains("package.png"));
+    assert!(!toml.contains("package.fdeflate"));
     let count = toml.matches("abcdef0123456789abcdef0123456789abcdef01").count();
     assert_eq!(count, 3);
+}
+
+#[test]
+fn kit_view_matches_current_rune_el_api() {
+    let pins = pins_fixture();
+    let opts = opts(vec![Platform::Desktop], vec![]);
+    let ctx = ProjectCtx::new(&opts, &pins);
+    let view = template::app_view_rs(&ctx);
+    assert!(view.contains("cx: &mut Cx<State>"));
+    assert!(view.contains(".padding(8.0)"));
+    assert!(view.contains(".padding(20.0)"));
+    assert!(view.contains(".padding(16.0)"));
+    assert!(view.contains(".grow(1.0)"));
+    assert!(!view.contains(".grow()"));
+
+    let desktop = template::desktop_main_rs(&ctx);
+    assert!(desktop.contains("rune::run(demo_app::desktop_spec())"));
+    assert!(!desktop.contains("rune::run(app::desktop_spec())"));
 }
 
 #[test]
