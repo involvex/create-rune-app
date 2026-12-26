@@ -24,3 +24,15 @@ rune_kit::root(body, layer)
 - Overlays take `.build(&k, &mut layer)` and return their trigger; wrap with `rune_kit::root(body, layer)`.
 - Match the scaffold shell: Inter / IBM Plex Mono, flat hairlines, critically damped springs.
 - `Kit::neutral(dark)` is fine for labs; shipping apps use `rune_theme_opencode::kit`.
+
+## Generate
+
+From the app root:
+
+```sh
+create-rune-app generate --list
+create-rune-app generate button
+create-rune-app generate dialog
+```
+
+This writes `ui/<module>.rs` (desktop: `crates/app/src/ui`) with a `Demo` and `view(...)` helper. Wire that into `State` and `view.rs` yourself. Overlay ids take `layer` and still need `rune_kit::root(body, layer)`. `--force` overwrites; `--path DIR` sets the project root.

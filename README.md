@@ -57,6 +57,21 @@ cargo create-rune-app my-settings \
 
 Skip skills with `--no-skills`.
 
+### Generate kit components and recipes
+
+From an existing kit app root (or with `--path`):
+
+```sh
+create-rune-app generate --list
+create-rune-app generate button
+create-rune-app generate todo
+cargo create-rune-app generate dialog --force
+```
+
+`generate` writes a self-contained usage module under the watched `ui/` tree (`crates/app/src/ui` on desktop layouts, otherwise `src/ui`), keeps `ui/mod.rs` in sync, and inserts `mod ui;` in `lib.rs`. It prints a wiring snippet; it does not rewrite `view.rs` or `State`. Overlay components (`dialog`, `select`, …) take a `layer` and need `rune_kit::root(body, layer)`.
+
+`--list` prints catalog ids. `--force` overwrites an existing generated file. `--path DIR` sets the project root (default: walk up for `rune.toml`). Kit generation needs `rune-kit` and refuses `anomaly-rune-ui` apps. `drop-files` needs a desktop package. `fetch` adds `rune-json` on the same Rune pin.
+
 ### Flags
 
 | Flag | Meaning |

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use anyhow::{Result, bail};
-use clap::Parser;
+use clap::{Parser, Subcommand};
 use dialoguer::{Confirm, Input, MultiSelect, Select};
 
 use crate::name::{default_identifier, validate_identifier, validate_package_name};
@@ -90,9 +90,14 @@ pub struct Options {
 #[command(
     name = "create-rune-app",
     about = "Scaffold a cross-platform Rune app (desktop, Android, and web)",
-    disable_help_subcommand = true
+    disable_help_subcommand = true,
+    args_conflicts_with_subcommands = true,
+    subcommand_negates_reqs = true
 )]
 pub struct Cli {
+    #[command(subcommand)]
+    pub command: Option<Command>,
+
     /// Directory (and default package name) for the new app
     #[arg(value_name = "PATH")]
     pub target: Option<PathBuf>,
@@ -150,6 +155,30 @@ pub struct Cli {
     pub yes: bool,
 }
 
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Add a kit component or example recipe to an existing Rune app
+    Generate(GenerateArgs),
+}
+
+#[derive(Debug, Clone, Parser)]
+pub struct GenerateArgs {
+    /// Catalog id (`button`, `dialog`, `todo`, …)
+    pub name: Option<String>,
+
+    /// List available components and recipes
+    #[arg(long)]
+    pub list: bool,
+
+    /// Overwrite an existing generated file
+    #[arg(long)]
+    pub force: bool,
+
+    /// Project root (defaults to walking up for `rune.toml`)
+    #[arg(long = "path", value_name = "DIR")]
+    pub path: Option<PathBuf>,
+}
+
 impl Cli {
     pub fn parse_from(argv: &[String]) -> Self {
         <Self as Parser>::parse_from(argv)
@@ -157,6 +186,9 @@ impl Cli {
 
     /// Resolve interactive prompts and flags into concrete scaffold options.
     pub fn into_options(self) -> Result<Options> {
+        if self.command.is_some() {
+            bail!("scaffold options are not valid with a subcommand");
+        }
         let interactive = atty_stdin() && !self.yes && missing_required(&self);
 
         let target = if let Some(t) = self.target {
