@@ -71,11 +71,18 @@ pub fn run(cli: Cli) -> Result<()> {
     println!();
     println!("Next steps:");
     println!("  cd {}", opts.target.display());
-    if ctx.has_desktop {
+    if ctx.has_desktop || ctx.has_web {
         println!("  rune dev");
     }
     if ctx.has_android {
         println!("  rune android build --abi arm64-v8a");
+    }
+    if ctx.has_web {
+        println!("  rustup target add wasm32-unknown-unknown");
+        println!("  # install wasm-bindgen-cli matching the version in Cargo.lock");
+        println!("  # from a Rune checkout matching this pin:");
+        println!("  #   scripts/web-build.sh app --out target/web");
+        println!("  #   python3 -m http.server 8000 -d target/web");
     }
     if !opts.skills.is_empty() {
         println!(
@@ -131,6 +138,9 @@ fn write_project(root: &Path, ctx: &ProjectCtx<'_>) -> Result<()> {
             root.join("crates/app/Cargo.toml"),
             template::app_cargo_toml(ctx),
         )?;
+    } else if ctx.has_web {
+        fs::create_dir_all(root.join("src"))?;
+        write(root.join("src/main.rs"), template::web_preview_main_rs(ctx))?;
     }
 
     write(app_src.join("lib.rs"), template::app_lib_rs(ctx))?;

@@ -38,6 +38,7 @@ impl UiKind {
 pub enum Platform {
     Desktop,
     Android,
+    Web,
 }
 
 impl Platform {
@@ -45,24 +46,21 @@ impl Platform {
         match self {
             Self::Desktop => "desktop",
             Self::Android => "android",
+            Self::Web => "web",
         }
     }
 
     pub fn parse_list(raw: &str) -> Result<Vec<Self>> {
         let mut out = Vec::new();
         for part in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-            match part {
-                "desktop" => {
-                    if !out.contains(&Self::Desktop) {
-                        out.push(Self::Desktop);
-                    }
-                }
-                "android" => {
-                    if !out.contains(&Self::Android) {
-                        out.push(Self::Android);
-                    }
-                }
-                other => bail!("unknown platform '{other}' (expected desktop or android)"),
+            let platform = match part {
+                "desktop" => Self::Desktop,
+                "android" => Self::Android,
+                "web" => Self::Web,
+                other => bail!("unknown platform '{other}' (expected desktop, android, or web)"),
+            };
+            if !out.contains(&platform) {
+                out.push(platform);
             }
         }
         if out.is_empty() {
@@ -91,7 +89,7 @@ pub struct Options {
 #[derive(Debug, Parser)]
 #[command(
     name = "create-rune-app",
-    about = "Scaffold a cross-platform Rune app (desktop + Android)",
+    about = "Scaffold a cross-platform Rune app (desktop, Android, and web)",
     disable_help_subcommand = true
 )]
 pub struct Cli {
@@ -107,7 +105,7 @@ pub struct Cli {
     #[arg(long)]
     pub identifier: Option<String>,
 
-    /// Platforms to enable: desktop,android
+    /// Platforms to enable: desktop, android, web
     #[arg(long, value_name = "LIST")]
     pub platforms: Option<String>,
 
@@ -199,8 +197,8 @@ impl Cli {
         let platforms = if let Some(raw) = self.platforms {
             Platform::parse_list(&raw)?
         } else if interactive {
-            let items = &["desktop", "android"];
-            let defaults = &[true, true];
+            let items = &["desktop", "android", "web"];
+            let defaults = &[true, true, false];
             let chosen = MultiSelect::new()
                 .with_prompt("Platforms (space to toggle, enter to confirm)")
                 .items(items)
@@ -213,7 +211,8 @@ impl Cli {
                 .into_iter()
                 .map(|i| match i {
                     0 => Platform::Desktop,
-                    _ => Platform::Android,
+                    1 => Platform::Android,
+                    _ => Platform::Web,
                 })
                 .collect()
         } else {
@@ -241,8 +240,8 @@ impl Cli {
         };
 
         if ui == UiKind::Anomaly {
-            if platforms.contains(&Platform::Android) {
-                bail!("--ui anomaly is desktop-only; omit android from --platforms");
+            if platforms.contains(&Platform::Android) || platforms.contains(&Platform::Web) {
+                bail!("--ui anomaly is desktop-only; omit android and web from --platforms");
             }
             if !platforms.contains(&Platform::Desktop) {
                 bail!("--ui anomaly requires the desktop platform");

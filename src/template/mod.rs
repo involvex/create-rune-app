@@ -8,7 +8,7 @@ mod workspace;
 
 pub use android::{android_manifest, android_res_files};
 pub use app::{app_cargo_toml, app_lib_rs, app_view_rs};
-pub use desktop::desktop_main_rs;
+pub use desktop::{desktop_main_rs, web_preview_main_rs};
 pub use docs::{agents_md, gitignore, project_readme};
 pub use workspace::{root_cargo_toml, rune_pin_json, rune_toml};
 
@@ -24,6 +24,7 @@ pub struct ProjectCtx<'a> {
     pub lib_stem: String,
     pub has_desktop: bool,
     pub has_android: bool,
+    pub has_web: bool,
     pub ui_anomaly: bool,
 }
 
@@ -36,6 +37,7 @@ impl<'a> ProjectCtx<'a> {
             lib_stem: lib_stem(&opts.name),
             has_desktop: opts.platforms.contains(&Platform::Desktop),
             has_android: opts.platforms.contains(&Platform::Android),
+            has_web: opts.platforms.contains(&Platform::Web),
             ui_anomaly: opts.ui == UiKind::Anomaly,
         }
     }
@@ -61,5 +63,15 @@ impl<'a> ProjectCtx<'a> {
         } else {
             "src"
         }
+    }
+
+    /// wasm / Android hosts need a `cdylib`; desktop-only stays an `rlib`.
+    pub fn needs_cdylib(&self) -> bool {
+        self.has_android || self.has_web
+    }
+
+    /// Native preview binary when there is no desktop package.
+    pub fn preview_bin_name(&self) -> &'static str {
+        "app"
     }
 }

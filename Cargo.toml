@@ -2,12 +2,12 @@
 name = "create-rune-app"
 version = "0.1.3"
 edition = "2024"
-description = "Scaffold a cross-platform Rune app (desktop + Android) with OpenCode kit aesthetics"
+description = "Scaffold a cross-platform Rune app (desktop, Android, and web) with OpenCode kit aesthetics"
 license = "MIT"
 authors = ["Involvex <39644169+involvex@users.noreply.github.com>"]
 readme = "README.md"
 repository = "https://github.com/involvex/create-rune-app"
-keywords = ["rune", "scaffold", "cli", "android", "desktop"]
+keywords = ["rune", "scaffold", "cli", "android", "desktop", "web"]
 categories = ["command-line-utilities", "development-tools"]
 
 [[bin]]

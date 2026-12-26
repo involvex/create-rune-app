@@ -7,12 +7,7 @@ pub fn gitignore() -> String {
 
 pub fn project_readme(ctx: &ProjectCtx<'_>) -> String {
     let mut out = format!("# {}\n\n", ctx.opts.name);
-    let platforms = match (ctx.has_desktop, ctx.has_android) {
-        (true, true) => "desktop + Android",
-        (true, false) => "desktop",
-        (false, true) => "Android",
-        (false, false) => "desktop",
-    };
+    let platforms = platform_label(ctx);
     out.push_str(&format!(
         "A Rune app scaffolded by `create-rune-app` ({platforms})"
     ));
@@ -49,6 +44,22 @@ pub fn project_readme(ctx: &ProjectCtx<'_>) -> String {
         out.push_str("The Kotlin host (`dev.rune.*`) comes from the same Rune pin as the workspace `Cargo.toml` via `cargo metadata`. Do not vendor `.kt` files into the app.\n\n");
         out.push_str("Then run the printed `adb install` / `am start` commands yourself.\n\n");
         if !ctx.has_desktop {
+            out.push_str(&format!("Edit `{view_path}` for the shared UI.\n\n"));
+        }
+    }
+
+    if ctx.has_web {
+        out.push_str("## Web\n\nPrerequisites:\n\n");
+        out.push_str("- `rustup target add wasm32-unknown-unknown`\n");
+        out.push_str("- `wasm-bindgen-cli` matching the `wasm-bindgen` version in `Cargo.lock`\n");
+        out.push_str("- Python 3.11+\n");
+        out.push_str("- A Rune checkout at the same pin (`scripts/web-build.sh` lives there; do not vendor it)\n");
+        out.push_str("- On Windows, run `web-build.sh` from Git Bash\n\n");
+        out.push_str("Build a static folder:\n\n```sh\n");
+        out.push_str("path/to/rune/scripts/web-build.sh app --out target/web\n");
+        out.push_str("python3 -m http.server 8000 -d target/web\n```\n\n");
+        out.push_str("The UI crate is a `cdylib` with a wasm `start()` entry (`wasm-bindgen`). Native preview uses `rune dev`.\n\n");
+        if !ctx.has_desktop && !ctx.has_android {
             out.push_str(&format!("Edit `{view_path}` for the shared UI.\n\n"));
         }
     }
@@ -101,6 +112,8 @@ pub fn agents_md(ctx: &ProjectCtx<'_>) -> String {
     if ctx.has_desktop {
         out.push_str("- `rune dev` — desktop hot reload / watch-and-restart\n");
         out.push_str("- `rune bundle` — desktop release bundle\n");
+    } else if ctx.has_web {
+        out.push_str("- `rune dev` — native preview of the shared view\n");
     }
     out.push_str("- `rune check` — verify pins and `cargo check`\n");
     out.push_str(
@@ -110,18 +123,30 @@ pub fn agents_md(ctx: &ProjectCtx<'_>) -> String {
     if ctx.has_android {
         out.push_str("- `rune android build --abi arm64-v8a` — build APK (no adb)\n");
     }
+    if ctx.has_web {
+        out.push_str(
+            "- `scripts/web-build.sh app --out target/web` — wasm build from a matching Rune checkout\n",
+        );
+    }
     out.push('\n');
 
     out.push_str("## Layout\n\n");
     if ctx.has_desktop {
         out.push_str("- `src/main.rs` — thin native desktop binary (`desktop` package)\n");
         out.push_str("- `crates/app` — shared UI (`view.rs` is hot-patchable)\n");
+    } else if ctx.has_web {
+        out.push_str("- `src/` — root `app` crate (`view.rs` is hot-patchable; `main.rs` is native preview)\n");
     } else {
         out.push_str("- `src/` — Android app crate (`view.rs` is hot-patchable)\n");
     }
     if ctx.has_android {
         out.push_str("- `mobile/android` — AndroidManifest.xml + adaptive icon `res/`\n");
         out.push_str("- `rune.toml` `[android]` — packager paths for `rune android build`\n");
+    }
+    if ctx.has_web {
+        out.push_str(
+            "- wasm `cdylib` + `start()` — browser entry; `web-build.sh` is not vendored\n",
+        );
     }
     if !ctx.opts.skills.is_empty() {
         out.push_str("- `.agents/skills` — project agent skills\n");
@@ -144,6 +169,9 @@ pub fn agents_md(ctx: &ProjectCtx<'_>) -> String {
 
     out.push_str("## Gotchas\n\n");
     out.push_str("- Do not vendor Rune Kotlin sources; `rune android` loads them from the workspace Rune pin via `cargo metadata`.\n");
+    if ctx.has_web {
+        out.push_str("- Do not vendor `scripts/web-build.sh`; run it from a Rune checkout that matches the pin.\n");
+    }
     out.push_str(
         "- Do not run `adb install` / `am start` from agents; print the commands instead.\n",
     );
@@ -167,4 +195,24 @@ pub fn agents_md(ctx: &ProjectCtx<'_>) -> String {
     out.push_str("## Learned preferences\n\n");
     out.push_str("## Learned workspace facts\n");
     out
+}
+
+fn platform_label(ctx: &ProjectCtx<'_>) -> String {
+    let mut parts = Vec::new();
+    if ctx.has_desktop {
+        parts.push("desktop");
+    }
+    if ctx.has_android {
+        parts.push("Android");
+    }
+    if ctx.has_web {
+        parts.push("web");
+    }
+    match parts.as_slice() {
+        [] => "desktop".into(),
+        [one] => (*one).into(),
+        [a, b] => format!("{a} + {b}"),
+        [a, b, c] => format!("{a}, {b}, and {c}"),
+        _ => parts.join(", "),
+    }
 }
