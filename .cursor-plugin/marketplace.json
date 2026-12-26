@@ -5,13 +5,13 @@
     "email": "39644169+involvex@users.noreply.github.com"
   },
   "metadata": {
-    "description": "Rune desktop + Android skills for create-rune-app projects"
+    "description": "Rune desktop, Android, and web skills for create-rune-app projects"
   },
   "plugins": [
     {
       "name": "create-rune-app",
       "source": "./",
-      "description": "Rune desktop + Android agent skills: native UI, CLI pins, rune-kit / OpenCode theme, and Android packaging."
+      "description": "Rune desktop, Android, and web agent skills: native UI, CLI pins, rune-kit / OpenCode theme, and Android / web packaging."
     }
   ]
 }

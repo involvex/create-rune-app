@@ -79,6 +79,9 @@ fn write_tree(root: &std::path::Path, ctx: &ProjectCtx<'_>) {
             template::app_cargo_toml(ctx),
         )
         .unwrap();
+    } else if ctx.has_web {
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(root.join("src/main.rs"), template::web_preview_main_rs(ctx)).unwrap();
     }
     fs::write(app_src.join("lib.rs"), template::app_lib_rs(ctx)).unwrap();
     fs::write(app_src.join("view.rs"), template::app_view_rs(ctx)).unwrap();
@@ -305,8 +308,13 @@ fn desktop_only_omits_android_files() {
             .is_file()
     );
     assert!(!dir.path().join(".agents/skills/rune-android").exists());
+    assert!(!dir.path().join(".agents/skills/rune-web").exists());
     assert!(!dir.path().join(".cursor/skills").exists());
     assert!(!dir.path().join(".opencode/skills").exists());
+    let app_toml = fs::read_to_string(dir.path().join("crates/app/Cargo.toml")).unwrap();
+    assert!(!app_toml.contains("wasm-bindgen"));
+    let lib = fs::read_to_string(dir.path().join("crates/app/src/lib.rs")).unwrap();
+    assert!(!lib.contains("wasm_bindgen"));
 }
 
 #[test]
@@ -528,6 +536,125 @@ fn cli_rejects_anomaly_with_android() {
         "demo".into(),
         "--platforms".into(),
         "desktop,android".into(),
+        "--ui".into(),
+        "anomaly".into(),
+        "--yes".into(),
+        "--no-skills".into(),
+    ];
+    let cli = create_rune_app::args::Cli::parse_from(&argv);
+    let err = cli.into_options().unwrap_err().to_string();
+    assert!(err.contains("desktop-only"), "{err}");
+}
+
+#[test]
+fn parse_web_platform() {
+    assert_eq!(Platform::parse_list("web").unwrap(), vec![Platform::Web]);
+    assert_eq!(
+        Platform::parse_list("desktop,web").unwrap(),
+        vec![Platform::Desktop, Platform::Web]
+    );
+    assert_eq!(
+        Platform::parse_list("desktop,android,web").unwrap(),
+        vec![Platform::Desktop, Platform::Android, Platform::Web]
+    );
+}
+
+#[test]
+fn web_only_root_is_app_crate() {
+    let dir = tempfile::tempdir().unwrap();
+    let pins = pins_fixture();
+    let opts = opts(vec![Platform::Web], vec![SkillId::RuneWeb]);
+    let ctx = ProjectCtx::new(&opts, &pins);
+    write_tree(dir.path(), &ctx);
+
+    assert!(dir.path().join("src/lib.rs").is_file());
+    assert!(dir.path().join("src/view.rs").is_file());
+    assert!(dir.path().join("src/main.rs").is_file());
+    assert!(!dir.path().join("crates/app").exists());
+    assert!(!dir.path().join("mobile/android").exists());
+
+    let toml = fs::read_to_string(dir.path().join("Cargo.toml")).unwrap();
+    assert!(toml.contains("name = \"app\""));
+    assert!(toml.contains("crate-type = [\"cdylib\", \"rlib\"]"));
+    assert!(toml.contains("wasm-bindgen = \"0.2\""));
+    assert!(toml.contains("[[bin]]"));
+    assert!(toml.contains("name = \"app\""));
+
+    let rune = fs::read_to_string(dir.path().join("rune.toml")).unwrap();
+    assert!(rune.contains("src/view.rs"));
+    assert!(rune.contains("bin = \"app\""));
+    assert!(!rune.contains("[android]"));
+    let agents = fs::read_to_string(dir.path().join("AGENTS.md")).unwrap();
+    assert!(agents.contains("rune dev"));
+    assert!(agents.contains("web-build.sh app"));
+
+    let lib = fs::read_to_string(dir.path().join("src/lib.rs")).unwrap();
+    assert!(lib.contains("wasm_bindgen"));
+    assert!(lib.contains("pub fn start()"));
+    assert!(!lib.contains("android_main!"));
+
+    let main = fs::read_to_string(dir.path().join("src/main.rs")).unwrap();
+    assert!(main.contains("demo_app::start()"));
+
+    let readme = fs::read_to_string(dir.path().join("README.md")).unwrap();
+    assert!(readme.contains("web-build.sh app"));
+    assert!(
+        dir.path()
+            .join(".agents/skills/rune-web/SKILL.md")
+            .is_file()
+    );
+}
+
+#[test]
+fn desktop_web_uses_app_cdylib() {
+    let dir = tempfile::tempdir().unwrap();
+    let pins = pins_fixture();
+    let opts = opts(vec![Platform::Desktop, Platform::Web], vec![]);
+    let ctx = ProjectCtx::new(&opts, &pins);
+    write_tree(dir.path(), &ctx);
+
+    let app_toml = fs::read_to_string(dir.path().join("crates/app/Cargo.toml")).unwrap();
+    assert!(app_toml.contains("crate-type = [\"cdylib\", \"rlib\"]"));
+    assert!(app_toml.contains("wasm-bindgen = \"0.2\""));
+
+    let main = fs::read_to_string(dir.path().join("src/main.rs")).unwrap();
+    assert!(main.contains("rune::run(demo_app::desktop_spec())"));
+    assert!(!main.contains("demo_app::start()"));
+
+    let lib = fs::read_to_string(dir.path().join("crates/app/src/lib.rs")).unwrap();
+    assert!(lib.contains("pub fn start()"));
+    assert!(lib.contains("wasm_bindgen"));
+}
+
+#[test]
+fn desktop_android_web_keeps_android_and_web_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    let pins = pins_fixture();
+    let opts = opts(
+        vec![Platform::Desktop, Platform::Android, Platform::Web],
+        vec![],
+    );
+    let ctx = ProjectCtx::new(&opts, &pins);
+    write_tree(dir.path(), &ctx);
+
+    assert!(
+        dir.path()
+            .join("mobile/android/AndroidManifest.xml")
+            .is_file()
+    );
+    let lib = fs::read_to_string(dir.path().join("crates/app/src/lib.rs")).unwrap();
+    assert!(lib.contains("android_main!"));
+    assert!(lib.contains("wasm_bindgen"));
+    assert!(lib.contains("#[cfg(not(target_os = \"android\"))]"));
+}
+
+#[test]
+fn cli_rejects_anomaly_with_web() {
+    let argv = vec![
+        "create-rune-app".into(),
+        "demo".into(),
+        "--platforms".into(),
+        "desktop,web".into(),
         "--ui".into(),
         "anomaly".into(),
         "--yes".into(),

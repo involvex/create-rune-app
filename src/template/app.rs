@@ -1,7 +1,7 @@
 use super::ProjectCtx;
 
 pub fn app_cargo_toml(ctx: &ProjectCtx<'_>) -> String {
-    let crate_types = if ctx.has_android {
+    let crate_types = if ctx.needs_cdylib() {
         r#"crate-type = ["cdylib", "rlib"]"#
     } else {
         r#"crate-type = ["rlib"]"#
@@ -13,6 +13,11 @@ pub fn app_cargo_toml(ctx: &ProjectCtx<'_>) -> String {
         deps.push_str("rune-headless = { workspace = true }\n");
         deps.push_str("anomaly-rune-ui = { workspace = true }\n");
     }
+    let wasm_deps = if ctx.has_web {
+        "\n[target.'cfg(target_arch = \"wasm32\")'.dependencies]\nwasm-bindgen = \"0.2\"\n"
+    } else {
+        ""
+    };
     format!(
         r#"[package]
 name = "app"
@@ -29,10 +34,11 @@ name = "{lib}"
 hot = ["rune/hot"]
 
 [dependencies]
-{deps}"#,
+{deps}{wasm_deps}"#,
         lib = ctx.lib_stem,
         crate_types = crate_types,
-        deps = deps
+        deps = deps,
+        wasm_deps = wasm_deps
     )
 }
 
@@ -64,6 +70,8 @@ rune::android_main!(start);
     } else {
         ""
     };
+
+    let web_block = web_start_block(ctx);
 
     format!(
         r#"#![forbid(unsafe_code)]
@@ -115,9 +123,30 @@ mod tests {{
         assert!(rt.state.on);
     }}
 }}
-{android_block}"#,
+{android_block}{web_block}"#,
         title = ctx.title,
-        android_block = android_block
+        android_block = android_block,
+        web_block = web_block
+    )
+}
+
+/// wasm `start` (and native preview when there is no desktop package).
+fn web_start_block(ctx: &ProjectCtx<'_>) -> String {
+    if !ctx.has_web {
+        return String::new();
+    }
+    let cfg = if ctx.has_android {
+        "#[cfg(not(target_os = \"android\"))]\n"
+    } else {
+        ""
+    };
+    format!(
+        r#"
+{cfg}#[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
+pub fn start() {{
+    rune::run(desktop_spec());
+}}
+"#
     )
 }
 

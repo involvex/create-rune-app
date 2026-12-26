@@ -1,4 +1,4 @@
-//! Scaffold a standalone Rune workspace (desktop + Android) with OpenCode kit aesthetics.
+//! Scaffold a standalone Rune workspace (desktop, Android, and web) with OpenCode kit aesthetics.
 
 pub mod args;
 pub mod name;

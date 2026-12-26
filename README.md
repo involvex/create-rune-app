@@ -1,8 +1,8 @@
 # create-rune-app
 
-Scaffold a standalone [Rune](https://github.com/anomalyco/rune) workspace for **desktop + Android**, with an OpenCode / Graft-style shell (`rune-kit` + `rune-theme-opencode`), matching Rune pins, and optional project agent skills under `.agents/skills`. Current Rune (`dev` after 16 Dec 2026) and `anomaly-rune-ui` have no `[patch.crates-io]` table; the scaffolder emits one only when the pinned root `Cargo.toml` still declares patches.
+Scaffold a standalone [Rune](https://github.com/anomalyco/rune) workspace for **desktop, Android, and web**, with an OpenCode / Graft-style shell (`rune-kit` + `rune-theme-opencode`), matching Rune pins, and optional project agent skills under `.agents/skills`. Current Rune (`dev` after 16 Dec 2026) and `anomaly-rune-ui` have no `[patch.crates-io]` table; the scaffolder emits one only when the pinned root `Cargo.toml` still declares patches.
 
-Upstream `rune new` writes a one-crate switch demo (and still emits retired `png` / `fdeflate` hot profiles). This CLI stays the kit / anomaly / skills scaffolder for desktop + Android workspaces.
+Upstream `rune new` writes a one-crate switch demo (and still emits retired `png` / `fdeflate` hot profiles). This CLI stays the kit / anomaly / skills scaffolder for desktop, Android, and web workspaces.
 
 ## Install
 
@@ -26,7 +26,7 @@ cargo create-rune-app
 create-rune-app
 ```
 
-Prompts for project name, Android identifier, platforms (desktop / android), and which agent skills to install.
+Prompts for project name, Android identifier, platforms (desktop / android / web), and which agent skills to install. Interactive defaults keep desktop + Android selected and leave web off.
 
 Non-interactive:
 
@@ -35,6 +35,14 @@ cargo create-rune-app my-app \
   --identifier com.example.my_app \
   --platforms desktop,android \
   --skills rune-ui,rune-cli,rune-kit,rune-android \
+  --yes
+```
+
+`--yes` without `--platforms` still means `desktop,android`. Pass `web` explicitly to scaffold the wasm target:
+
+```sh
+cargo create-rune-app my-web \
+  --platforms desktop,android,web \
   --yes
 ```
 
@@ -55,9 +63,9 @@ Skip skills with `--no-skills`.
 | --- | --- |
 | `--name` | Cargo package name (default: directory name) |
 | `--identifier` | Android application id |
-| `--platforms` | `desktop`, `android` (comma-separated) |
+| `--platforms` | `desktop`, `android`, `web` (comma-separated) |
 | `--ui` | `kit` (default OpenCode shell) or `anomaly` (desktop-only) |
-| `--skills` | `rune-ui`, `rune-cli`, `rune-kit`, `rune-android`, `anomaly-rune-ui` |
+| `--skills` | `rune-ui`, `rune-cli`, `rune-kit`, `rune-android`, `rune-web`, `anomaly-rune-ui` |
 | `--no-skills` | Do not copy skills |
 | `--rev` / `--git` / `--path` | Pin or override the Rune source (not with `--ui anomaly`) |
 | `--force` | Allow a non-empty destination |
@@ -67,7 +75,7 @@ Skip skills with `--no-skills`.
 
 ## Generated layout
 
-Desktop (with or without Android): the root package is the thin `desktop` binary so `rune dev` / `rune bundle` work from the project root. Shared UI lives in `crates/app`.
+Desktop (with or without Android / web): the root package is the thin `desktop` binary so `rune dev` / `rune bundle` work from the project root. Shared UI lives in `crates/app`.
 
 ```text
 my-app/
@@ -75,13 +83,13 @@ my-app/
   rune.toml               # [dev] bin = desktop; [android] paths when Android is enabled
   .rune-pin.json          # upstream git pins only (offline rune check --pins-only)
   src/main.rs             # thin rune::run binary
-  crates/app/             # shared UI (cdylib when Android is enabled)
+  crates/app/             # shared UI (cdylib when Android or web is enabled)
   mobile/android/         # AndroidManifest.xml + adaptive icon res/ (Android)
   .agents/skills/         # optional project skills
   AGENTS.md
 ```
 
-Android-only scaffolds use a root `app` package (`src/lib.rs` + `src/view.rs`) instead of `crates/app`.
+Scaffolds without desktop use a root `app` package (`src/lib.rs` + `src/view.rs`) instead of `crates/app`. Web and Android+web also write `src/main.rs` as a native preview binary (`rune.toml` `[dev] bin = "app"`).
 
 Desktop:
 
@@ -102,6 +110,17 @@ rune android build --abi arm64-v8a
 
 `rune.toml` `[android]` points at `mobile/android/AndroidManifest.xml` and `mobile/android/res`. The official packager compiles every `dev.rune` Kotlin host file from the pinned Rune crate.
 
+Web (from a Rune checkout that matches the pin; do not vendor `web-build.sh`):
+
+```sh
+rustup target add wasm32-unknown-unknown
+# cargo install wasm-bindgen-cli --version <Cargo.lock wasm-bindgen> --locked
+path/to/rune/scripts/web-build.sh app --out target/web
+python3 -m http.server 8000 -d target/web
+```
+
+On Windows, run `web-build.sh` from Git Bash. The UI crate is a `cdylib` with a wasm `start()` entry.
+
 ## Agent skills
 
 When enabled, skills are copied only to `.agents/skills/<name>/SKILL.md`:
@@ -110,6 +129,7 @@ When enabled, skills are copied only to `.agents/skills/<name>/SKILL.md`:
 - **rune-cli** — `rune dev` / `check` / `bundle` / `android` and pin rules
 - **rune-kit** — components + OpenCode theme
 - **rune-android** — cdylib, manifest, `rune android build`
+- **rune-web** — cdylib, wasm `start`, `web-build.sh`
 - **anomaly-rune-ui** — Paint / SettingsRow (installed with `--ui anomaly`)
 
 ## Cursor plugin (team marketplace)
@@ -122,7 +142,7 @@ This repo is also a Cursor plugin marketplace. The same `skills/` tree is discov
 4. Paste `https://github.com/involvex/create-rune-app`, review the `create-rune-app` plugin, then save.
 5. Mark the plugin **Required** for your team if cloud agents should receive the skills automatically; otherwise install it from the Marketplace panel.
 
-Shipped skills: `rune-ui`, `rune-cli`, `rune-kit`, `rune-android`, `anomaly-rune-ui`.
+Shipped skills: `rune-ui`, `rune-cli`, `rune-kit`, `rune-android`, `rune-web`, `anomaly-rune-ui`.
 
 ## Develop this repo
 

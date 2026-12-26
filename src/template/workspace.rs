@@ -32,7 +32,7 @@ rune = { workspace = true }
         out.push_str("    \"crates/app\",\n");
         out.push_str("]\n\n");
     } else {
-        // Android-only: the root package is the app cdylib so `rune android` / `rune check` work from the project root.
+        // No desktop package: the root crate is the app so `rune android` / `rune check` / `rune dev` work from the project root.
         out.push_str(&format!(
             r#"[package]
 name = "app"
@@ -44,15 +44,33 @@ publish = false
 [lib]
 name = "{lib}"
 crate-type = ["cdylib", "rlib"]
-
+"#,
+            lib = ctx.lib_stem
+        ));
+        if ctx.has_web {
+            out.push_str(&format!(
+                r#"
+[[bin]]
+name = "{bin}"
+path = "src/main.rs"
+"#,
+                bin = ctx.preview_bin_name()
+            ));
+        }
+        out.push_str(
+            r#"
 [features]
 hot = ["rune/hot"]
 
 [dependencies]
 "#,
-            lib = ctx.lib_stem
-        ));
+        );
         out.push_str(&app_dependency_lines(ctx));
+        if ctx.has_web {
+            out.push_str(
+                "\n[target.'cfg(target_arch = \"wasm32\")'.dependencies]\nwasm-bindgen = \"0.2\"\n",
+            );
+        }
         out.push('\n');
         out.push_str("[workspace]\n");
         out.push_str("resolver = \"3\"\n\n");
@@ -138,6 +156,11 @@ pub fn rune_toml(ctx: &ProjectCtx<'_>) -> String {
         out.push_str(
             "[dev]\npatch = [\"crates/app/src/view.rs\", \"crates/app/src/ui/**/*.rs\"]\nfeatures = []\nbin = \"desktop\"\n",
         );
+    } else if ctx.has_web {
+        out.push_str(&format!(
+            "[dev]\npatch = [\"src/view.rs\", \"src/ui/**/*.rs\"]\nfeatures = []\nbin = \"{}\"\n",
+            ctx.preview_bin_name()
+        ));
     } else {
         out.push_str("[dev]\npatch = [\"src/view.rs\", \"src/ui/**/*.rs\"]\nfeatures = []\n");
     }

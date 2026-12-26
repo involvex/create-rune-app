@@ -9,7 +9,7 @@ description: >-
 
 # Rune CLI
 
-Upstream `rune-cli` owns the dev loop. This scaffolder (`create-rune-app`) replaces `rune new` for desktop + Android workspaces.
+Upstream `rune-cli` owns the dev loop. This scaffolder (`create-rune-app`) replaces `rune new` for desktop, Android, and web workspaces.
 
 ## Commands
 
@@ -21,6 +21,8 @@ rune pins sync                # refresh revs, patches, and .rune-pin.json
 rune doctor                   # toolchain / platform prerequisites
 rune bundle                   # desktop release bundle
 rune android build --abi arm64-v8a
+# web (from a Rune checkout matching the pin):
+#   scripts/web-build.sh app --out target/web
 ```
 
 On Windows, stock `dx` 0.7.10 often falls back to watch-and-restart. Prefer that unless a patched `dx` is available via `RUNE_DX`.
@@ -39,4 +41,4 @@ When bumping:
 
 ## Config
 
-`rune.toml` `[dev]` sets `patch` globs, `features`, and `bin` (`desktop` on desktop scaffolds). Android scaffolds also set `[android]` `package`, `manifest`, and `res`. The workspace `Cargo.toml` must keep `[features] hot` and `[profile.rune-hot]`.
+`rune.toml` `[dev]` sets `patch` globs, `features`, and `bin` (`desktop` on desktop scaffolds; `app` when web is enabled without desktop). Android scaffolds also set `[android]` `package`, `manifest`, and `res`. The workspace `Cargo.toml` must keep `[features] hot` and `[profile.rune-hot]`. Web scaffolds depend on `wasm-bindgen` only for `wasm32` and export `start()`. Do not vendor `scripts/web-build.sh`.
