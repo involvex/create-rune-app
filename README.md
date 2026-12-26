@@ -2,7 +2,7 @@
 
 Scaffold a standalone [Rune](https://github.com/anomalyco/rune) workspace for **desktop + Android**, with an OpenCode / Graft-style shell (`rune-kit` + `rune-theme-opencode`), matching Rune pins, and optional project agent skills under `.agents/skills`. Current Rune (`dev` after 16 Dec 2026) and `anomaly-rune-ui` have no `[patch.crates-io]` table; the scaffolder emits one only when the pinned root `Cargo.toml` still declares patches.
 
-Upstream `rune new` only writes a minimal desktop switch app and has no custom-template flag. This CLI fills that gap.
+Upstream `rune new` writes a one-crate switch demo (and still emits retired `png` / `fdeflate` hot profiles). This CLI stays the kit / anomaly / skills scaffolder for desktop + Android workspaces.
 
 ## Install
 
@@ -67,23 +67,28 @@ Skip skills with `--no-skills`.
 
 ## Generated layout
 
+Desktop (with or without Android): the root package is the thin `desktop` binary so `rune dev` / `rune bundle` work from the project root. Shared UI lives in `crates/app`.
+
 ```text
 my-app/
-  Cargo.toml              # workspace + identical Rune rev on rune / kit / theme (patches if the pin still has them)
-  rune.toml
+  Cargo.toml              # root desktop package + workspace pins (patches if the pin still has them)
+  rune.toml               # [dev] bin = desktop; [android] paths when Android is enabled
+  .rune-pin.json          # upstream git pins only (offline rune check --pins-only)
+  src/main.rs             # thin rune::run binary
   crates/app/             # shared UI (cdylib when Android is enabled)
-  crates/desktop/         # thin rune::run binary
-  mobile/android/         # AndroidManifest.xml + adaptive icon res/
-  xtask/                  # cross-platform APK packager (honors CARGO_TARGET_DIR)
+  mobile/android/         # AndroidManifest.xml + adaptive icon res/ (Android)
   .agents/skills/         # optional project skills
   AGENTS.md
 ```
+
+Android-only scaffolds use a root `app` package (`src/lib.rs` + `src/view.rs`) instead of `crates/app`.
 
 Desktop:
 
 ```sh
 cd my-app
 rune dev
+rune bundle
 ```
 
 Android (build only; you run adb):
@@ -92,19 +97,19 @@ Android (build only; you run adb):
 # Prefer a shared cargo target store; do not set [build] target-dir in .cargo/config.toml
 # export CARGO_TARGET_DIR=/path/to/shared-target   # Unix
 # $env:CARGO_TARGET_DIR='I:\dev\cargo-target'      # Windows PowerShell
-cargo xtask android --abi arm64-v8a
+rune android build --abi arm64-v8a
 ```
 
-On Windows the generated xtask spawns `kotlinc` / `d8` / `apksigner` / `zip` via `cmd /C` when they resolve to `.bat`/`.cmd`. Packaging runs `aapt2 compile` on `mobile/android/res` before `aapt2 link`.
+`rune.toml` `[android]` points at `mobile/android/AndroidManifest.xml` and `mobile/android/res`. The official packager compiles every `dev.rune` Kotlin host file from the pinned Rune crate.
 
 ## Agent skills
 
 When enabled, skills are copied only to `.agents/skills/<name>/SKILL.md`:
 
 - **rune-ui** — views, safe area, springs, shell chrome
-- **rune-cli** — `rune dev` / `check` / doctor and pin rules
+- **rune-cli** — `rune dev` / `check` / `bundle` / `android` and pin rules
 - **rune-kit** — components + OpenCode theme
-- **rune-android** — cdylib, manifest, `cargo xtask android`
+- **rune-android** — cdylib, manifest, `rune android build`
 - **anomaly-rune-ui** — Paint / SettingsRow (installed with `--ui anomaly`)
 
 ## Cursor plugin (team marketplace)

@@ -6,18 +6,13 @@ use std::path::PathBuf;
 use create_rune_app::args::{Options, Platform, UiKind};
 use create_rune_app::name::{default_identifier, validate_identifier, validate_package_name};
 use create_rune_app::pins::{
-    AnomalyUiPin, ResolvedPins, RuneSource, patches_from_manifest, rune_git_pin_from_manifest,
+    AnomalyUiPin, ResolvedPins, RuneSource, is_upstream_rune_url, patches_from_manifest,
+    rune_git_pin_from_manifest,
 };
 use create_rune_app::skills::SkillId;
 use create_rune_app::template::{self, ProjectCtx};
 
-const LEGACY_PATCHES: &[&str] = &[
-    "naga",
-    "parley_engine",
-    "sctk-adwaita",
-    "wgpu-hal",
-    "winit",
-];
+const LEGACY_PATCHES: &[&str] = &["naga", "parley_engine", "sctk-adwaita", "wgpu-hal", "winit"];
 
 fn pins_fixture() -> ResolvedPins {
     ResolvedPins {
@@ -66,40 +61,30 @@ fn opts_ui(platforms: Vec<Platform>, skills: Vec<SkillId>, ui: UiKind) -> Option
 }
 
 fn write_tree(root: &std::path::Path, ctx: &ProjectCtx<'_>) {
-    fs::create_dir_all(root.join("crates/app/src")).unwrap();
+    let app_src = root.join(ctx.app_src_dir());
+    fs::create_dir_all(&app_src).unwrap();
     fs::write(root.join("Cargo.toml"), template::root_cargo_toml(ctx)).unwrap();
     fs::write(root.join("rune.toml"), template::rune_toml(ctx)).unwrap();
-    fs::write(
-        root.join("crates/app/Cargo.toml"),
-        template::app_cargo_toml(ctx),
-    )
-    .unwrap();
-    fs::write(root.join("crates/app/src/lib.rs"), template::app_lib_rs(ctx)).unwrap();
-    fs::write(
-        root.join("crates/app/src/view.rs"),
-        template::app_view_rs(ctx),
-    )
-    .unwrap();
+    if let Some(pin) = template::rune_pin_json(ctx) {
+        fs::write(root.join(".rune-pin.json"), pin).unwrap();
+    }
     fs::write(root.join("README.md"), template::project_readme(ctx)).unwrap();
     fs::write(root.join("AGENTS.md"), template::agents_md(ctx)).unwrap();
 
     if ctx.has_desktop {
-        fs::create_dir_all(root.join("crates/desktop/src")).unwrap();
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(root.join("src/main.rs"), template::desktop_main_rs(ctx)).unwrap();
         fs::write(
-            root.join("crates/desktop/Cargo.toml"),
-            template::desktop_cargo_toml(ctx),
-        )
-        .unwrap();
-        fs::write(
-            root.join("crates/desktop/src/main.rs"),
-            template::desktop_main_rs(ctx),
+            root.join("crates/app/Cargo.toml"),
+            template::app_cargo_toml(ctx),
         )
         .unwrap();
     }
+    fs::write(app_src.join("lib.rs"), template::app_lib_rs(ctx)).unwrap();
+    fs::write(app_src.join("view.rs"), template::app_view_rs(ctx)).unwrap();
+
     if ctx.has_android {
         fs::create_dir_all(root.join("mobile/android")).unwrap();
-        fs::create_dir_all(root.join("xtask/src")).unwrap();
-        fs::create_dir_all(root.join(".cargo")).unwrap();
         fs::write(
             root.join("mobile/android/AndroidManifest.xml"),
             template::android_manifest(ctx),
@@ -112,17 +97,6 @@ fn write_tree(root: &std::path::Path, ctx: &ProjectCtx<'_>) {
             }
             fs::write(path, body).unwrap();
         }
-        fs::write(
-            root.join("xtask/Cargo.toml"),
-            template::xtask_cargo_toml(ctx),
-        )
-        .unwrap();
-        fs::write(root.join("xtask/src/main.rs"), template::xtask_main_rs(ctx)).unwrap();
-        fs::write(
-            root.join(".cargo/config.toml"),
-            "[alias]\nxtask = \"run --package xtask --\"\n",
-        )
-        .unwrap();
     }
     for skill in &ctx.opts.skills {
         let dir = root.join(".agents/skills").join(skill.as_str());
@@ -145,6 +119,11 @@ fn workspace_manifest_shares_one_rev() {
     let opts = opts(vec![Platform::Desktop], vec![]);
     let ctx = ProjectCtx::new(&opts, &pins);
     let toml = template::root_cargo_toml(&ctx);
+    assert!(toml.contains("[package]"));
+    assert!(toml.contains("name = \"desktop\""));
+    assert!(toml.contains("\"crates/app\""));
+    assert!(!toml.contains("crates/desktop"));
+    assert!(!toml.contains("\"xtask\""));
     assert!(toml.contains("rev = \"abcdef0123456789abcdef0123456789abcdef01\""));
     assert!(toml.contains("rune = { git"));
     assert!(toml.contains("rune-kit = { git"));
@@ -153,8 +132,36 @@ fn workspace_manifest_shares_one_rev() {
     assert!(toml.contains("[profile.rune-hot]"));
     assert!(!toml.contains("package.png"));
     assert!(!toml.contains("package.fdeflate"));
-    let count = toml.matches("abcdef0123456789abcdef0123456789abcdef01").count();
+    let count = toml
+        .matches("abcdef0123456789abcdef0123456789abcdef01")
+        .count();
     assert_eq!(count, 3);
+
+    let rune = template::rune_toml(&ctx);
+    assert!(rune.contains("bin = \"desktop\""));
+    assert!(rune.contains("crates/app/src/view.rs"));
+    assert!(!rune.contains("[android]"));
+}
+
+#[test]
+fn android_only_root_is_app_crate() {
+    let pins = pins_fixture();
+    let opts = opts(vec![Platform::Android], vec![]);
+    let ctx = ProjectCtx::new(&opts, &pins);
+    let toml = template::root_cargo_toml(&ctx);
+    assert!(toml.contains("name = \"app\""));
+    assert!(toml.contains("name = \"demo_app\""));
+    assert!(toml.contains("crate-type = [\"cdylib\", \"rlib\"]"));
+    assert!(!toml.contains("crates/app"));
+    assert!(!toml.contains("name = \"desktop\""));
+
+    let rune = template::rune_toml(&ctx);
+    assert!(rune.contains("src/view.rs"));
+    assert!(!rune.contains("bin = "));
+    assert!(rune.contains("[android]"));
+    assert!(rune.contains("package = \"app\""));
+    assert!(rune.contains("manifest = \"mobile/android/AndroidManifest.xml\""));
+    assert!(rune.contains("res = \"mobile/android/res\""));
 }
 
 #[test]
@@ -170,6 +177,9 @@ fn kit_view_matches_current_rune_el_api() {
     assert!(view.contains(".grow(1.0)"));
     assert!(!view.contains(".grow()"));
 
+    let lib = template::app_lib_rs(&ctx);
+    assert!(lib.contains("scenes: &[(\"on\", |s| s.on = true)]"));
+
     let desktop = template::desktop_main_rs(&ctx);
     assert!(desktop.contains("rune::run(demo_app::desktop_spec())"));
     assert!(!desktop.contains("rune::run(app::desktop_spec())"));
@@ -184,50 +194,27 @@ fn android_manifest_theme_and_lib_name() {
     );
     let ctx = ProjectCtx::new(&opts, &pins);
     let manifest = template::android_manifest(&ctx);
-    assert!(manifest.contains(
-        r#"android:theme="@android:style/Theme.DeviceDefault.NoActionBar""#
-    ));
+    assert!(manifest.contains(r#"android:theme="@android:style/Theme.DeviceDefault.NoActionBar""#));
     assert!(manifest.contains(r#"android:windowSoftInputMode="adjustNothing""#));
     assert!(manifest.contains(r#"android:value="demo_app""#));
     assert!(manifest.contains("com.example.demo_app.rune.clipboard"));
+    assert!(manifest.contains("com.example.demo_app.rune.share"));
+    assert!(manifest.contains("dev.rune.RuneShareProvider"));
+    assert!(manifest.contains("android.permission.ACCESS_NETWORK_STATE"));
+    assert!(manifest.contains(r#"android:hardwareAccelerated="false""#));
+    assert!(manifest.contains("fontScale|locale|layoutDirection"));
     assert!(manifest.contains(r#"android:launchMode="singleTask""#));
     assert!(manifest.contains(r#"android:icon="@mipmap/ic_launcher""#));
     assert!(manifest.contains(r#"android:roundIcon="@mipmap/ic_launcher_round""#));
+
+    let rune = template::rune_toml(&ctx);
+    assert!(rune.contains("bin = \"desktop\""));
+    assert!(rune.contains("[android]"));
+    assert!(rune.contains("package = \"app\""));
 }
 
 #[test]
-fn android_xtask_packaging_helpers() {
-    let pins = pins_fixture();
-    let opts = opts(vec![Platform::Android], vec![]);
-    let ctx = ProjectCtx::new(&opts, &pins);
-    let xtask = template::xtask_main_rs(&ctx);
-    assert!(xtask.contains("fn resolve_kotlinc"));
-    assert!(xtask.contains("RUNE_KOTLINC"));
-    assert!(xtask.contains("fn windows_runnable"));
-    assert!(xtask.contains("fn cargo_target_dir"));
-    assert!(xtask.contains("fn script_or_program"));
-    assert!(xtask.contains("fn command_path"));
-    assert!(xtask.contains("compiled-res"));
-    assert!(xtask.contains(r#"arg("compile")"#));
-    assert!(xtask.contains("CARGO_TARGET_DIR"));
-    assert!(xtask.contains("@mipmap/"));
-    assert!(xtask.contains("no .flat files"));
-    assert!(xtask.contains("fn read_rune_pin"));
-    assert!(xtask.contains("fn github_raw_url"));
-    assert!(xtask.contains("enum RunePin"));
-    assert!(xtask.contains("RunePin::Path"));
-    assert!(xtask.contains("RunePin::Git"));
-    assert!(xtask.contains("android/src/main/java/dev/rune"));
-    assert!(!xtask.contains("anomalyco/rune/{rev}"));
-    assert!(!xtask.contains("fn read_rune_rev"));
-
-    let cargo = template::xtask_cargo_toml(&ctx);
-    assert!(cargo.contains(&format!("name = \"{}-xtask\"", ctx.lib_stem)));
-    assert!(!cargo.contains("name = \"xtask\"\npath"));
-}
-
-#[test]
-fn android_xtask_follows_git_and_path_pins() {
+fn git_and_path_pins_land_in_workspace_manifest() {
     let opts = opts(vec![Platform::Android], vec![]);
 
     let custom_pins = ResolvedPins {
@@ -242,16 +229,7 @@ fn android_xtask_follows_git_and_path_pins() {
     let custom_root = template::root_cargo_toml(&custom_ctx);
     assert!(custom_root.contains("git = \"https://github.com/example/rune-fork\""));
     assert!(custom_root.contains("rev = \"deadbeefdeadbeefdeadbeefdeadbeefdeadbeef\""));
-    let git_xtask = template::xtask_main_rs(&custom_ctx);
-    assert!(git_xtask.contains(r#"extract_quoted(line, "git")"#));
-    assert!(git_xtask.contains(r#"extract_quoted(line, "rev")"#));
-    assert!(git_xtask.contains(r#"extract_quoted(line, "path")"#));
-    assert!(git_xtask.contains("section != \"[workspace.dependencies]\""));
-    assert!(git_xtask.contains("github_raw_url(url, rev, &rel)"));
-    assert!(git_xtask.contains("raw.githubusercontent.com/{rest}/{rev}/{path}"));
-    assert!(git_xtask.contains("fn fnv1a64"));
-    assert!(git_xtask.contains("manifest_dir.join"));
-    assert!(!git_xtask.contains("anomalyco/rune/{rev}"));
+    assert!(template::rune_pin_json(&custom_ctx).is_none());
 
     let path_pins = ResolvedPins {
         source: RuneSource::LocalPath(PathBuf::from("/tmp/rune-checkout")),
@@ -263,32 +241,69 @@ fn android_xtask_follows_git_and_path_pins() {
     assert!(root.contains("rune = { path = \"/tmp/rune-checkout/crates/rune\" }"));
     assert!(!root.contains("rev = \""));
     assert!(!root.contains("[patch.crates-io]"));
-    let path_xtask = template::xtask_main_rs(&path_ctx);
-    let path_idx = path_xtask
-        .find(r#"extract_quoted(line, "path")"#)
-        .expect("path extract");
-    let git_idx = path_xtask
-        .find(r#"extract_quoted(line, "git")"#)
-        .expect("git extract");
-    assert!(path_idx < git_idx, "path pins must be preferred over git");
-    assert!(path_xtask.contains(r#"rune_crate.join("android/src/main/java/dev/rune")"#));
-    assert!(path_xtask.contains("Using Kotlin host from path pin"));
-    assert!(path_xtask.contains("expected under the path-pinned rune crate"));
+    assert!(template::rune_pin_json(&path_ctx).is_none());
+}
+
+#[test]
+fn upstream_git_pin_writes_rune_pin_json() {
+    let pins = pins_fixture();
+    let opts = opts(vec![Platform::Desktop], vec![]);
+    let ctx = ProjectCtx::new(&opts, &pins);
+    let pin = template::rune_pin_json(&ctx).expect("upstream pin file");
+    assert!(pin.contains("\"repo\": \"https://github.com/anomalyco/rune\""));
+    assert!(pin.contains("\"rev\": \"abcdef0123456789abcdef0123456789abcdef01\""));
+    assert!(pin.contains("\"required_patches\": []"));
+    assert!(is_upstream_rune_url(
+        "https://github.com/anomalyco/rune.git"
+    ));
+    assert!(!is_upstream_rune_url(
+        "https://github.com/example/rune-fork"
+    ));
+
+    let patched = ResolvedPins {
+        source: RuneSource::Git {
+            url: "https://github.com/anomalyco/rune".into(),
+            rev: "89d88abc837098700409a1cd22e58a345934b136".into(),
+        },
+        patches: vec!["winit".into(), "naga".into()],
+        anomaly_ui: None,
+    };
+    let patched_ctx = ProjectCtx::new(&opts, &patched);
+    let patched_pin = template::rune_pin_json(&patched_ctx).expect("patched pin file");
+    assert!(patched_pin.contains("\"naga\""));
+    assert!(patched_pin.contains("\"winit\""));
+    let naga = patched_pin.find("\"naga\"").unwrap();
+    let winit = patched_pin.find("\"winit\"").unwrap();
+    assert!(naga < winit, "required_patches must be sorted");
 }
 
 #[test]
 fn desktop_only_omits_android_files() {
     let dir = tempfile::tempdir().unwrap();
     let pins = pins_fixture();
-    let opts = opts(vec![Platform::Desktop], vec![SkillId::RuneUi, SkillId::RuneCli]);
+    let opts = opts(
+        vec![Platform::Desktop],
+        vec![SkillId::RuneUi, SkillId::RuneCli],
+    );
     let ctx = ProjectCtx::new(&opts, &pins);
     write_tree(dir.path(), &ctx);
 
-    assert!(dir.path().join("crates/desktop/src/main.rs").is_file());
-    assert!(!dir.path().join("mobile/android/AndroidManifest.xml").exists());
-    assert!(!dir.path().join("xtask/src/main.rs").exists());
+    assert!(dir.path().join("src/main.rs").is_file());
+    assert!(dir.path().join("crates/app/src/lib.rs").is_file());
+    assert!(!dir.path().join("crates/desktop").exists());
+    assert!(
+        !dir.path()
+            .join("mobile/android/AndroidManifest.xml")
+            .exists()
+    );
+    assert!(!dir.path().join("xtask").exists());
+    assert!(dir.path().join(".rune-pin.json").is_file());
     assert!(dir.path().join(".agents/skills/rune-ui/SKILL.md").is_file());
-    assert!(dir.path().join(".agents/skills/rune-cli/SKILL.md").is_file());
+    assert!(
+        dir.path()
+            .join(".agents/skills/rune-cli/SKILL.md")
+            .is_file()
+    );
     assert!(!dir.path().join(".agents/skills/rune-android").exists());
     assert!(!dir.path().join(".cursor/skills").exists());
     assert!(!dir.path().join(".opencode/skills").exists());
@@ -310,9 +325,14 @@ fn desktop_android_writes_skills_only_under_agents() {
     let ctx = ProjectCtx::new(&opts, &pins);
     write_tree(dir.path(), &ctx);
 
-    assert!(dir.path().join("mobile/android/AndroidManifest.xml").is_file());
-    assert!(dir.path().join("xtask/src/main.rs").is_file());
-    assert!(dir.path().join(".cargo/config.toml").is_file());
+    assert!(dir.path().join("src/main.rs").is_file());
+    assert!(
+        dir.path()
+            .join("mobile/android/AndroidManifest.xml")
+            .is_file()
+    );
+    assert!(!dir.path().join("xtask").exists());
+    assert!(!dir.path().join(".cargo/config.toml").exists());
     assert!(dir.path().join("crates/app/src/lib.rs").is_file());
     for (rel, _) in template::android_res_files() {
         let path = dir.path().join("mobile/android/res").join(rel);
@@ -320,10 +340,11 @@ fn desktop_android_writes_skills_only_under_agents() {
     }
     let lib = fs::read_to_string(dir.path().join("crates/app/src/lib.rs")).unwrap();
     assert!(lib.contains("android_main!"));
-    let xtask = fs::read_to_string(dir.path().join("xtask/src/main.rs")).unwrap();
-    assert!(xtask.contains("windows_runnable"));
-    assert!(xtask.contains("cargo_target_dir"));
-    assert!(xtask.contains("aapt2") || xtask.contains("compiled-res"));
+    let rune = fs::read_to_string(dir.path().join("rune.toml")).unwrap();
+    assert!(rune.contains("mobile/android/AndroidManifest.xml"));
+    let readme = fs::read_to_string(dir.path().join("README.md")).unwrap();
+    assert!(readme.contains("rune android build --abi arm64-v8a"));
+    assert!(!readme.contains("cargo xtask"));
     for skill in [
         SkillId::RuneUi,
         SkillId::RuneCli,
@@ -338,8 +359,30 @@ fn desktop_android_writes_skills_only_under_agents() {
         assert!(path.is_file(), "missing {}", path.display());
         let body = fs::read_to_string(path).unwrap();
         assert!(body.contains("name:"));
+        assert!(!body.contains("cargo xtask"));
     }
     assert!(!dir.path().join(".agents/skills/anomaly-rune-ui").exists());
+}
+
+#[test]
+fn android_only_writes_root_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let pins = pins_fixture();
+    let opts = opts(vec![Platform::Android], vec![SkillId::RuneAndroid]);
+    let ctx = ProjectCtx::new(&opts, &pins);
+    write_tree(dir.path(), &ctx);
+
+    assert!(dir.path().join("src/lib.rs").is_file());
+    assert!(dir.path().join("src/view.rs").is_file());
+    assert!(!dir.path().join("src/main.rs").exists());
+    assert!(!dir.path().join("crates/app").exists());
+    assert!(
+        dir.path()
+            .join("mobile/android/AndroidManifest.xml")
+            .is_file()
+    );
+    let lib = fs::read_to_string(dir.path().join("src/lib.rs")).unwrap();
+    assert!(lib.contains("android_main!"));
 }
 
 #[test]
@@ -438,6 +481,7 @@ fn anomaly_ui_scaffold_wires_paint_and_pins() {
     write_tree(dir.path(), &ctx);
 
     let root = fs::read_to_string(dir.path().join("Cargo.toml")).unwrap();
+    assert!(root.contains("name = \"desktop\""));
     assert!(root.contains("anomaly-rune-ui = { git"));
     assert!(root.contains("rune-headless = { git"));
     assert!(root.contains("rev = \"38e0c245a4c475db2c136aa57733b259cca7cb53\""));
@@ -463,6 +507,7 @@ fn anomaly_ui_scaffold_wires_paint_and_pins() {
             .is_file()
     );
     assert!(!dir.path().join("mobile/android").exists());
+    assert!(dir.path().join(".rune-pin.json").is_file());
 }
 
 #[test]

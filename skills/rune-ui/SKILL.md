@@ -9,7 +9,7 @@ description: >-
 
 # Rune native UI
 
-Views live in `crates/app/src/view.rs`. Under `rune dev`, only function-body edits hot-patch; signature or `State` field changes restart the process.
+Views live in `crates/app/src/view.rs` (desktop scaffolds) or `src/view.rs` (Android-only). Under `rune dev`, only function-body edits hot-patch; signature or `State` field changes restart the process.
 
 ## Layout rules
 
@@ -23,7 +23,7 @@ Views live in `crates/app/src/view.rs`. Under `rune dev`, only function-body edi
 
 ## Hot patch
 
-`rune.toml` watches `crates/app/src/view.rs` (and `crates/app/src/ui/**/*.rs` if present). Keep view logic in those paths.
+`rune.toml` watches the scaffolded `view.rs` (and `src/ui/**/*.rs` under the same app crate if present). Keep view logic in those paths.
 
 ## Verify
 

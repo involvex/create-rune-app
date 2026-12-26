@@ -35,9 +35,9 @@ impl SkillId {
     pub fn prompt_hint(self) -> &'static str {
         match self {
             Self::RuneUi => "views, safe area, springs, shell chrome",
-            Self::RuneCli => "rune dev / check / doctor and pin rules",
+            Self::RuneCli => "rune dev / check / doctor / android and pin rules",
             Self::RuneKit => "rune-kit + OpenCode theme tokens",
-            Self::RuneAndroid => "cdylib, manifest, cargo xtask android",
+            Self::RuneAndroid => "cdylib, manifest, rune android build",
             Self::AnomalyRuneUi => "Paint, SettingsRow, anomaly pin lock",
         }
     }

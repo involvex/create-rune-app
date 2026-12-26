@@ -15,6 +15,8 @@ pub fn android_manifest(ctx: &ProjectCtx<'_>) -> String {
         android:minSdkVersion="26"
         android:targetSdkVersion="35" />
 
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:label="{label}"
         android:icon="@mipmap/ic_launcher"
@@ -28,8 +30,9 @@ pub fn android_manifest(ctx: &ProjectCtx<'_>) -> String {
             android:name="dev.rune.RuneActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:hardwareAccelerated="false"
             android:windowSoftInputMode="adjustNothing"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|navigation|density">
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|navigation|density|fontScale|locale|layoutDirection">
             <meta-data
                 android:name="dev.rune.lib_name"
                 android:value="{lib}" />
@@ -41,6 +44,11 @@ pub fn android_manifest(ctx: &ProjectCtx<'_>) -> String {
         <provider
             android:name="dev.rune.RuneClipboardProvider"
             android:authorities="{package}.rune.clipboard"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <provider
+            android:name="dev.rune.RuneShareProvider"
+            android:authorities="{package}.rune.share"
             android:exported="false"
             android:grantUriPermissions="true" />
     </application>

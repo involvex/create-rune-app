@@ -75,7 +75,7 @@ pub fn run(cli: Cli) -> Result<()> {
         println!("  rune dev");
     }
     if ctx.has_android {
-        println!("  cargo xtask android --abi arm64-v8a");
+        println!("  rune android build --abi arm64-v8a");
     }
     if !opts.skills.is_empty() {
         println!(
@@ -112,62 +112,39 @@ fn print_pins(pins: &ResolvedPins) {
 }
 
 fn write_project(root: &Path, ctx: &ProjectCtx<'_>) -> Result<()> {
-    fs::create_dir_all(root.join("crates/app/src"))
-        .with_context(|| format!("create {}", root.display()))?;
+    let app_src = root.join(ctx.app_src_dir());
+    fs::create_dir_all(&app_src).with_context(|| format!("create {}", root.display()))?;
 
     write(root.join("Cargo.toml"), template::root_cargo_toml(ctx))?;
     write(root.join("rune.toml"), template::rune_toml(ctx))?;
     write(root.join(".gitignore"), template::gitignore())?;
     write(root.join("README.md"), template::project_readme(ctx))?;
     write(root.join("AGENTS.md"), template::agents_md(ctx))?;
-    if ctx.has_android {
-        fs::create_dir_all(root.join(".cargo"))?;
-        write(
-            root.join(".cargo/config.toml"),
-            "[alias]\nxtask = \"run --package xtask --\"\n".into(),
-        )?;
+    if let Some(pin) = template::rune_pin_json(ctx) {
+        write(root.join(".rune-pin.json"), pin)?;
     }
-
-    write(
-        root.join("crates/app/Cargo.toml"),
-        template::app_cargo_toml(ctx),
-    )?;
-    write(root.join("crates/app/src/lib.rs"), template::app_lib_rs(ctx))?;
-    write(
-        root.join("crates/app/src/view.rs"),
-        template::app_view_rs(ctx),
-    )?;
 
     if ctx.has_desktop {
-        fs::create_dir_all(root.join("crates/desktop/src"))?;
+        fs::create_dir_all(root.join("src"))?;
+        write(root.join("src/main.rs"), template::desktop_main_rs(ctx))?;
         write(
-            root.join("crates/desktop/Cargo.toml"),
-            template::desktop_cargo_toml(ctx),
-        )?;
-        write(
-            root.join("crates/desktop/src/main.rs"),
-            template::desktop_main_rs(ctx),
+            root.join("crates/app/Cargo.toml"),
+            template::app_cargo_toml(ctx),
         )?;
     }
+
+    write(app_src.join("lib.rs"), template::app_lib_rs(ctx))?;
+    write(app_src.join("view.rs"), template::app_view_rs(ctx))?;
 
     if ctx.has_android {
         fs::create_dir_all(root.join("mobile/android"))?;
-        fs::create_dir_all(root.join("xtask/src"))?;
         write(
             root.join("mobile/android/AndroidManifest.xml"),
             template::android_manifest(ctx),
         )?;
         for (rel, body) in template::android_res_files() {
-            write(
-                root.join("mobile/android/res").join(rel),
-                body.to_string(),
-            )?;
+            write(root.join("mobile/android/res").join(rel), body.to_string())?;
         }
-        write(
-            root.join("xtask/Cargo.toml"),
-            template::xtask_cargo_toml(ctx),
-        )?;
-        write(root.join("xtask/src/main.rs"), template::xtask_main_rs(ctx))?;
     }
 
     for skill in &ctx.opts.skills {

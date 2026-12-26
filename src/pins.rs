@@ -11,6 +11,12 @@ use crate::args::UiKind;
 pub const DEFAULT_REPO_URL: &str = "https://github.com/anomalyco/rune";
 pub const ANOMALY_UI_REPO_URL: &str = "https://github.com/anomalyco/anomaly-rune-ui";
 
+/// True when `url` is the canonical upstream Rune repository (`.rune-pin.json` only accepts this).
+pub fn is_upstream_rune_url(url: &str) -> bool {
+    let normalized = url.trim().trim_end_matches('/').trim_end_matches(".git");
+    normalized == DEFAULT_REPO_URL
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuneSource {
     Git { url: String, rev: String },
@@ -124,12 +130,12 @@ fn resolve_anomaly(
     rune_path: Option<&Path>,
 ) -> Result<ResolvedPins> {
     if rune_path.is_some() {
-        bail!("--ui anomaly cannot be combined with --path (needs a git-pinned anomaly-rune-ui + matching Rune rev)");
+        bail!(
+            "--ui anomaly cannot be combined with --path (needs a git-pinned anomaly-rune-ui + matching Rune rev)"
+        );
     }
     if git.is_some() || rev.is_some() {
-        bail!(
-            "--ui anomaly locks Rune to the rev declared by anomaly-rune-ui; omit --git / --rev"
-        );
+        bail!("--ui anomaly locks Rune to the rev declared by anomaly-rune-ui; omit --git / --rev");
     }
 
     let ui_rev = resolve_remote_main_rev(ANOMALY_UI_REPO_URL)?;
@@ -174,9 +180,7 @@ fn resolve_remote_ref(url: &str, reference: &str) -> Result<String> {
         .split_whitespace()
         .next()
         .filter(|s| s.len() >= 7 && s.chars().all(|c| c.is_ascii_hexdigit()))
-        .ok_or_else(|| {
-            anyhow::anyhow!("git ls-remote returned no SHA for {url} {reference}")
-        })?;
+        .ok_or_else(|| anyhow::anyhow!("git ls-remote returned no SHA for {url} {reference}"))?;
     Ok(sha.to_string())
 }
 
@@ -195,9 +199,7 @@ fn fetch_patches_for_rev(url: &str, rev: &str) -> Result<Vec<String>> {
 }
 
 fn github_raw_url(git_url: &str, rev: &str, path: &str) -> Option<String> {
-    let stripped = git_url
-        .trim_end_matches('/')
-        .trim_end_matches(".git");
+    let stripped = git_url.trim_end_matches('/').trim_end_matches(".git");
     let rest = stripped.strip_prefix("https://github.com/")?;
     Some(format!(
         "https://raw.githubusercontent.com/{rest}/{rev}/{path}"
@@ -215,8 +217,8 @@ pub fn patches_from_manifest(manifest: &str) -> Vec<String> {
 
 /// Read `workspace.dependencies.rune` git + rev from an anomaly-rune-ui (or similar) root manifest.
 pub fn rune_git_pin_from_manifest(manifest: &str) -> Result<(String, String)> {
-    let parsed: WorkspaceManifest = toml::from_str(manifest)
-        .context("parse workspace Cargo.toml for Rune pin")?;
+    let parsed: WorkspaceManifest =
+        toml::from_str(manifest).context("parse workspace Cargo.toml for Rune pin")?;
     let rune = parsed
         .workspace
         .dependencies
@@ -275,6 +277,18 @@ naga = { path = "vendor/naga" }
             github_raw_url(DEFAULT_REPO_URL, "abc123", "Cargo.toml").as_deref(),
             Some("https://raw.githubusercontent.com/anomalyco/rune/abc123/Cargo.toml")
         );
+    }
+
+    #[test]
+    fn upstream_url_normalizes_git_suffix() {
+        assert!(is_upstream_rune_url(DEFAULT_REPO_URL));
+        assert!(is_upstream_rune_url(
+            "https://github.com/anomalyco/rune.git"
+        ));
+        assert!(is_upstream_rune_url("https://github.com/anomalyco/rune/"));
+        assert!(!is_upstream_rune_url(
+            "https://github.com/example/rune-fork"
+        ));
     }
 
     #[test]
