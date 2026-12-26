@@ -823,7 +823,7 @@ const TABLE: &str = r#"//! Generated kit Table usage. Wire `Demo` into the app `
 
 use std::borrow::Cow;
 
-use rune::{Align, El};
+use rune::El;
 use rune_kit::{Cell, Kit, Table, TableColumn, TableState};
 
 pub struct Demo {

@@ -12,7 +12,9 @@ description: >-
 ## Rust
 
 - The app crate is `cdylib` + `rlib` (`crates/app` when desktop is also scaffolded; the root package when there is no desktop platform).
-- Depend on `wasm-bindgen = "0.2"` only under `[target.'cfg(target_arch = "wasm32")'.dependencies]`.
+- Wasm `rune` uses `default-features = false` and the WEB.md browser features (`a11y-tree`, `cpu-boot`, `embedded-fonts`, `partial-damage`, `retained-paint`, `text-edit`, `web-browser`). Native targets keep default `rune` features via `[target.'cfg(not(target_arch = "wasm32"))'.dependencies]`.
+- Leave default `jspi` off for wasm. Default `jspi` makes `init()` fail on Safari, Firefox, and Chromium before 137 (`WebAssembly.Suspending` / `exnref`). Keep `[workspace] resolver = "3"` so native default features do not unify into the wasm build.
+- Depend on `wasm-bindgen = "0.2"` only under `[target.'cfg(target_arch = "wasm32")'.dependencies]`. Fetch recipes also add `js-sys = "0.3"` there (`rune` does not re-export it) and use `js_sys::futures::spawn_local` as in Rune `examples/fetch`.
 - Export `start()` with `#[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]`. Native preview calls the same `start()` when there is no desktop binary.
 - Pad with `Cx::safe_area()` and `Cx::keyboard_inset()`.
 

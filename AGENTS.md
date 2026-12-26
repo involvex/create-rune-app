@@ -32,7 +32,7 @@
 - The app crate package stays `app`, but `[lib] name` is the project lib stem (`rune-browser` → `rune_browser`). Desktop `main.rs` must import that stem, not `app::`.
 - Write `.rune-pin.json` only for upstream `https://github.com/anomalyco/rune` git pins (40-char rev). Skip it for `--path` and custom `--git`.
 - `[android].package = "app"` is required on desktop+Android scaffolds because the root `[package]` is `desktop`.
-- `--platforms web` emits a wasm `cdylib`, wasm-only `wasm-bindgen`, and `start()`. `--yes` without `--platforms` stays `desktop,android`.
+- `--platforms web` emits a wasm `cdylib`, wasm-only `wasm-bindgen`, and `start()`. Wasm `rune` uses `default-features = false` and WEB.md browser features (no default `jspi`); native targets keep default `rune` features. `--yes` without `--platforms` stays `desktop,android`.
 - `create-rune-app generate <id>` writes kit usage modules and recipes under the app `ui/` tree. `--list` / `--force` / `--path` apply to generate; scaffold `--path` remains the local Rune checkout.
 
 ## Current work
@@ -47,3 +47,4 @@
 - Current Rune `dev` (after 16 Dec 2026) and `anomaly-rune-ui` `main` have no `[patch.crates-io]` section; older `--rev` pins and `--path` checkouts may still declare patches.
 - Current Rune `El` uses `.padding` and `.grow(f32)`; views take `&mut Cx<State>`. Rune replaced `png`/`fdeflate` with first-party codecs, so `[profile.rune-hot]` has no package opt-level tables.
 - `rune dev` / `rune doctor` require a root `[package]`; a virtual workspace is not enough. Official Android packaging is `rune android build`. Official web packaging is a matching Rune checkout's `scripts/web-build.sh`.
+- Current `rune_theme_opencode::kit(dark)` returns `&'static Kit`; kit builders take `.build(k)`. Default wasm `rune` enables `jspi`, which fails `init()` on Safari, Firefox, and Chromium before 137.

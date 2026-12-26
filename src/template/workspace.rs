@@ -66,11 +66,7 @@ hot = ["rune/hot"]
 "#,
         );
         out.push_str(&app_dependency_lines(ctx));
-        if ctx.has_web {
-            out.push_str(
-                "\n[target.'cfg(target_arch = \"wasm32\")'.dependencies]\nwasm-bindgen = \"0.2\"\n",
-            );
-        }
+        out.push_str(&super::web_target_dep_tables(ctx));
         out.push('\n');
         out.push_str("[workspace]\n");
         out.push_str("resolver = \"3\"\n\n");
@@ -88,9 +84,8 @@ hot = ["rune/hot"]
 }
 
 fn app_dependency_lines(ctx: &ProjectCtx<'_>) -> String {
-    let mut deps = String::from(
-        "rune = { workspace = true }\nrune-kit = { workspace = true }\nrune-theme-opencode = { workspace = true }\n",
-    );
+    let mut deps = super::app_rune_dep_line(ctx);
+    deps.push_str("rune-kit = { workspace = true }\nrune-theme-opencode = { workspace = true }\n");
     if ctx.ui_anomaly {
         deps.push_str("rune-headless = { workspace = true }\n");
         deps.push_str("anomaly-rune-ui = { workspace = true }\n");

@@ -179,6 +179,9 @@ fn kit_view_matches_current_rune_el_api() {
     assert!(view.contains(".padding(16.0)"));
     assert!(view.contains(".grow(1.0)"));
     assert!(!view.contains(".grow()"));
+    assert!(view.contains(".build(k)"));
+    assert!(!view.contains(".build(&k)"));
+    assert!(view.contains("nav_item(k,"));
 
     let lib = template::app_lib_rs(&ctx);
     assert!(lib.contains("scenes: &[(\"on\", |s| s.on = true)]"));
@@ -313,6 +316,7 @@ fn desktop_only_omits_android_files() {
     assert!(!dir.path().join(".opencode/skills").exists());
     let app_toml = fs::read_to_string(dir.path().join("crates/app/Cargo.toml")).unwrap();
     assert!(!app_toml.contains("wasm-bindgen"));
+    assert!(!app_toml.contains("default-features = false"));
     let lib = fs::read_to_string(dir.path().join("crates/app/src/lib.rs")).unwrap();
     assert!(!lib.contains("wasm_bindgen"));
 }
@@ -576,6 +580,7 @@ fn web_only_root_is_app_crate() {
     let toml = fs::read_to_string(dir.path().join("Cargo.toml")).unwrap();
     assert!(toml.contains("name = \"app\""));
     assert!(toml.contains("crate-type = [\"cdylib\", \"rlib\"]"));
+    assert_wasm_rune_features(&toml);
     assert!(toml.contains("wasm-bindgen = \"0.2\""));
     assert!(toml.contains("[[bin]]"));
     assert!(toml.contains("name = \"app\""));
@@ -615,7 +620,11 @@ fn desktop_web_uses_app_cdylib() {
 
     let app_toml = fs::read_to_string(dir.path().join("crates/app/Cargo.toml")).unwrap();
     assert!(app_toml.contains("crate-type = [\"cdylib\", \"rlib\"]"));
+    assert_wasm_rune_features(&app_toml);
     assert!(app_toml.contains("wasm-bindgen = \"0.2\""));
+    let root = fs::read_to_string(dir.path().join("Cargo.toml")).unwrap();
+    assert!(root.contains("resolver = \"3\""));
+    assert!(!root.contains("default-features = false"));
 
     let main = fs::read_to_string(dir.path().join("src/main.rs")).unwrap();
     assert!(main.contains("rune::run(demo_app::desktop_spec())"));
@@ -646,6 +655,22 @@ fn desktop_android_web_keeps_android_and_web_entries() {
     assert!(lib.contains("android_main!"));
     assert!(lib.contains("wasm_bindgen"));
     assert!(lib.contains("#[cfg(not(target_os = \"android\"))]"));
+    let app_toml = fs::read_to_string(dir.path().join("crates/app/Cargo.toml")).unwrap();
+    assert_wasm_rune_features(&app_toml);
+}
+
+fn assert_wasm_rune_features(toml: &str) {
+    assert!(toml.contains("default-features = false"));
+    assert!(toml.contains("\"a11y-tree\""));
+    assert!(toml.contains("\"cpu-boot\""));
+    assert!(toml.contains("\"embedded-fonts\""));
+    assert!(toml.contains("\"partial-damage\""));
+    assert!(toml.contains("\"retained-paint\""));
+    assert!(toml.contains("\"text-edit\""));
+    assert!(toml.contains("\"web-browser\""));
+    assert!(!toml.contains("\"jspi\""));
+    assert!(toml.contains("[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]"));
+    assert!(toml.contains("[target.'cfg(target_arch = \"wasm32\")'.dependencies]"));
 }
 
 #[test]

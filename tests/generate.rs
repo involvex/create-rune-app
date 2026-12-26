@@ -177,6 +177,38 @@ fn generate_fetch_inserts_rune_json_on_the_same_pin() {
     assert!(app.contains("rune-json = { workspace = true }"));
     assert!(app.contains("js-sys"));
     assert!(app.contains("web-sys"));
+    assert!(app.contains("default-features = false"));
+    assert!(!app.contains("\"jspi\""));
+    let fetch = fs::read_to_string(dir.path().join("crates/app/src/ui/fetch.rs")).unwrap();
+    assert!(fetch.contains("js_sys::futures::spawn_local"));
+    assert!(fetch.contains("js_sys::futures::JsFuture"));
+}
+
+#[test]
+fn generate_hover_card_table_tree_markdown_keep_current_kit_calls() {
+    let dir = kit_app(vec![Platform::Desktop]);
+    let root = dir.path();
+    run_generate(root, Some("hover-card"), false, false).unwrap();
+    run_generate(root, Some("table"), false, false).unwrap();
+    run_generate(root, Some("tree"), false, false).unwrap();
+    run_generate(root, Some("markdown"), false, false).unwrap();
+
+    let hover = fs::read_to_string(root.join("crates/app/src/ui/hover_card.rs")).unwrap();
+    assert!(hover.contains("HoverCard::new"));
+    assert!(hover.contains(".build(k, layer)"));
+
+    let table = fs::read_to_string(root.join("crates/app/src/ui/table.rs")).unwrap();
+    assert!(table.contains("Table::new"));
+    assert!(table.contains(".build(s, k)"));
+
+    let tree = fs::read_to_string(root.join("crates/app/src/ui/tree.rs")).unwrap();
+    assert!(tree.contains("FileTree::new().build_paths"));
+    assert!(tree.contains(".build(s, k)"));
+
+    let markdown = fs::read_to_string(root.join("crates/app/src/ui/markdown.rs")).unwrap();
+    assert!(markdown.contains("Markdown::new(SOURCE).build(k)"));
+    let app = fs::read_to_string(root.join("crates/app/Cargo.toml")).unwrap();
+    assert!(app.contains("markdown"));
 }
 
 #[test]

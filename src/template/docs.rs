@@ -58,7 +58,8 @@ pub fn project_readme(ctx: &ProjectCtx<'_>) -> String {
         out.push_str("Build a static folder:\n\n```sh\n");
         out.push_str("path/to/rune/scripts/web-build.sh app --out target/web\n");
         out.push_str("python3 -m http.server 8000 -d target/web\n```\n\n");
-        out.push_str("The UI crate is a `cdylib` with a wasm `start()` entry (`wasm-bindgen`). Native preview uses `rune dev`.\n\n");
+        out.push_str("The UI crate is a `cdylib` with a wasm `start()` entry (`wasm-bindgen`). Wasm `rune` uses `default-features = false` and the WEB.md browser features so Safari, Firefox, and Chromium before 137 can load the module; native preview keeps default `rune` features and uses `rune dev`.\n\n");
+        out.push_str("`generate fetch` adds `js-sys` on wasm and uses `spawn_local` plus the browser `fetch` API.\n\n");
         if !ctx.has_desktop && !ctx.has_android {
             out.push_str(&format!("Edit `{view_path}` for the shared UI.\n\n"));
         }
@@ -171,6 +172,7 @@ pub fn agents_md(ctx: &ProjectCtx<'_>) -> String {
     out.push_str("- Do not vendor Rune Kotlin sources; `rune android` loads them from the workspace Rune pin via `cargo metadata`.\n");
     if ctx.has_web {
         out.push_str("- Do not vendor `scripts/web-build.sh`; run it from a Rune checkout that matches the pin.\n");
+        out.push_str("- Keep wasm `rune` on `default-features = false` without `jspi`; native targets keep default features.\n");
     }
     out.push_str(
         "- Do not run `adb install` / `am start` from agents; print the commands instead.\n",
