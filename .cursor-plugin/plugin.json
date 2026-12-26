@@ -1,7 +1,7 @@
 {
   "name": "create-rune-app",
   "displayName": "create-rune-app",
-  "version": "0.1.0",
+  "version": "0.1.4",
   "description": "Rune desktop, Android, and web agent skills: native UI, CLI pins, rune-kit / OpenCode theme, Android and web packaging, and optional anomaly-rune-ui.",
   "author": {
     "name": "Involvex",

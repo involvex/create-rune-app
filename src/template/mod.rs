@@ -75,3 +75,25 @@ impl<'a> ProjectCtx<'a> {
         "app"
     }
 }
+
+/// WEB.md all-browser wasm `rune` features. Omits the default `jspi` feature.
+pub const WASM_RUNE_WEB_FEATURES: &str = r#""a11y-tree", "cpu-boot", "embedded-fonts", "partial-damage", "retained-paint", "text-edit", "web-browser""#;
+
+/// App-crate `rune` dependency. Web-capable apps disable default features so wasm stays off `jspi`.
+pub fn app_rune_dep_line(ctx: &ProjectCtx<'_>) -> String {
+    if ctx.has_web {
+        format!(
+            "rune = {{ workspace = true, default-features = false, features = [{WASM_RUNE_WEB_FEATURES}] }}\n"
+        )
+    } else {
+        "rune = { workspace = true }\n".into()
+    }
+}
+
+/// Native `rune` defaults plus wasm-only `wasm-bindgen` for web-capable app crates.
+pub fn web_target_dep_tables(ctx: &ProjectCtx<'_>) -> String {
+    if !ctx.has_web {
+        return String::new();
+    }
+    "\n[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]\nrune = { workspace = true }\n\n[target.'cfg(target_arch = \"wasm32\")'.dependencies]\nwasm-bindgen = \"0.2\"\n".into()
+}

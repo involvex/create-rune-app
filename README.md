@@ -70,7 +70,7 @@ cargo create-rune-app generate dialog --force
 
 `generate` writes a self-contained usage module under the watched `ui/` tree (`crates/app/src/ui` on desktop layouts, otherwise `src/ui`), keeps `ui/mod.rs` in sync, and inserts `mod ui;` in `lib.rs`. It prints a wiring snippet; it does not rewrite `view.rs` or `State`. Overlay components (`dialog`, `select`, …) take a `layer` and need `rune_kit::root(body, layer)`.
 
-`--list` prints catalog ids. `--force` overwrites an existing generated file. `--path DIR` sets the project root (default: walk up for `rune.toml`). Kit generation needs `rune-kit` and refuses `anomaly-rune-ui` apps. `drop-files` needs a desktop package. `fetch` adds `rune-json` on the same Rune pin.
+`--list` prints catalog ids. `--force` overwrites an existing generated file. `--path DIR` sets the project root (default: walk up for `rune.toml`). Kit generation needs `rune-kit` and refuses `anomaly-rune-ui` apps. `drop-files` needs a desktop package. `fetch` adds `rune-json` on the same Rune pin. On web projects it also adds wasm `js-sys` / `web-sys` and uses `spawn_local`.
 
 ### Flags
 
@@ -134,7 +134,7 @@ path/to/rune/scripts/web-build.sh app --out target/web
 python3 -m http.server 8000 -d target/web
 ```
 
-On Windows, run `web-build.sh` from Git Bash. The UI crate is a `cdylib` with a wasm `start()` entry.
+On Windows, run `web-build.sh` from Git Bash. The UI crate is a `cdylib` with a wasm `start()` entry. Web scaffolds pin wasm `rune` with `default-features = false` and the WEB.md browser features (no default `jspi`) so Safari, Firefox, and Chromium before 137 can load the module; native builds keep default `rune` features.
 
 ## Agent skills
 
@@ -144,7 +144,7 @@ When enabled, skills are copied only to `.agents/skills/<name>/SKILL.md`:
 - **rune-cli** — `rune dev` / `check` / `bundle` / `android` and pin rules
 - **rune-kit** — components + OpenCode theme
 - **rune-android** — cdylib, manifest, `rune android build`
-- **rune-web** — cdylib, wasm `start`, `web-build.sh`
+- **rune-web** — cdylib, wasm `start`, wasm `rune` features, `web-build.sh`
 - **anomaly-rune-ui** — Paint / SettingsRow (installed with `--ui anomaly`)
 
 ## Cursor plugin (team marketplace)
