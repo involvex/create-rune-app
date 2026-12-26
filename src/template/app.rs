@@ -46,12 +46,15 @@ pub fn app_lib_rs(ctx: &ProjectCtx<'_>) -> String {
 
 #[cfg(target_os = "android")]
 pub fn start() {
-    rune::App::new(AppSpec::new(
-        TITLE,
-        (390.0, 844.0),
-        State::default,
-        view::view,
-    ))
+    rune::App::new(AppSpec::<State> {
+        scenes: &[("on", |s| s.on = true)],
+        ..AppSpec::new(
+            TITLE,
+            (390.0, 844.0),
+            State::default,
+            view::view,
+        )
+    })
     .run();
 }
 
@@ -80,7 +83,10 @@ pub struct State {{
 }}
 
 pub fn desktop_spec() -> AppSpec<State> {{
-    AppSpec::new(TITLE, (960.0, 640.0), State::default, view::view)
+    AppSpec::<State> {{
+        scenes: &[("on", |s| s.on = true)],
+        ..AppSpec::new(TITLE, (960.0, 640.0), State::default, view::view)
+    }}
 }}
 
 #[cfg(test)]

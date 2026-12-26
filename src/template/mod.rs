@@ -5,14 +5,12 @@ mod app;
 mod desktop;
 mod docs;
 mod workspace;
-mod xtask;
 
 pub use android::{android_manifest, android_res_files};
 pub use app::{app_cargo_toml, app_lib_rs, app_view_rs};
-pub use desktop::{desktop_cargo_toml, desktop_main_rs};
+pub use desktop::desktop_main_rs;
 pub use docs::{agents_md, gitignore, project_readme};
-pub use workspace::{root_cargo_toml, rune_toml};
-pub use xtask::{xtask_cargo_toml, xtask_main_rs};
+pub use workspace::{root_cargo_toml, rune_pin_json, rune_toml};
 
 use crate::args::{Options, Platform, UiKind};
 use crate::name::{display_title, lib_stem};
@@ -53,6 +51,15 @@ impl<'a> ProjectCtx<'a> {
         match &self.pins.source {
             RuneSource::LocalPath(p) => Some(p.to_string_lossy().replace('\\', "/")),
             RuneSource::Git { .. } => None,
+        }
+    }
+
+    /// Directory that holds `lib.rs` / `view.rs` for this layout.
+    pub fn app_src_dir(&self) -> &'static str {
+        if self.has_desktop {
+            "crates/app/src"
+        } else {
+            "src"
         }
     }
 }
