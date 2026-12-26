@@ -256,9 +256,9 @@ fn with_markdown_feature(line: &str) -> String {
         return line.to_string();
     }
     let trimmed = line.trim_end();
-    if trimmed.contains("features") {
-        if let Some(idx) = trimmed.find("features") {
-            if let Some(bracket) = trimmed[idx..].find('[') {
+    if trimmed.contains("features")
+        && let Some(idx) = trimmed.find("features")
+            && let Some(bracket) = trimmed[idx..].find('[') {
                 let insert_at = idx + bracket + 1;
                 let mut out = String::new();
                 out.push_str(&trimmed[..insert_at]);
@@ -266,10 +266,8 @@ fn with_markdown_feature(line: &str) -> String {
                 out.push_str(&trimmed[insert_at..]);
                 return out;
             }
-        }
-    }
-    if trimmed.contains('{') {
-        if let Some(end) = trimmed.rfind('}') {
+    if trimmed.contains('{')
+        && let Some(end) = trimmed.rfind('}') {
             let mut out = String::new();
             out.push_str(trimmed[..end].trim_end());
             if !trimmed[..end].trim_end().ends_with(',')
@@ -283,7 +281,6 @@ fn with_markdown_feature(line: &str) -> String {
             }
             return out;
         }
-    }
     format!("{trimmed}, features = [\"markdown\"]")
 }
 
