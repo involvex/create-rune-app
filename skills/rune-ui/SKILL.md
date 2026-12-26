@@ -25,6 +25,8 @@ Views live in `crates/app/src/view.rs` (desktop scaffolds, including desktop + w
 
 `rune.toml` watches the scaffolded `view.rs` (and `src/ui/**/*.rs` under the same app crate if present). Keep view logic in those paths.
 
+`create-rune-app generate <recipe>` writes example recipes (`todo`, `chat`, `fetch`, `drop-files`) into that `ui/` tree. Insert the generated `view` into the shell; the generator does not rewrite `view.rs`.
+
 ## Verify
 
 ```sh

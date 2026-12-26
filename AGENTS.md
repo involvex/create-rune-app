@@ -2,16 +2,18 @@
 
 ## Commands
 
-- `cargo test` — offline unit + scaffold tests
+- `cargo test` — offline unit + scaffold + generate tests
 - `cargo run --bin create-rune-app -- <args>` — run the scaffolder
+- `cargo run --bin create-rune-app -- generate --list` — list kit components and recipes
 - `cargo install --path .` — install `create-rune-app` / `cargo-create-rune-app`
 
 ## Layout
 
-- `src/` — CLI, pin resolver, scaffold writer, template renderers
+- `src/` — CLI, pin resolver, scaffold writer, template renderers, kit/recipe generator
 - `skills/` — source-of-truth agent skills embedded into generated apps (also Cursor plugin skills)
 - `.cursor-plugin/` — Cursor marketplace + plugin manifests for GitHub import
 - `tests/scaffold.rs` — offline scaffold assertions
+- `tests/generate.rs` — offline generate assertions
 
 ## Conventions
 
@@ -31,10 +33,11 @@
 - Write `.rune-pin.json` only for upstream `https://github.com/anomalyco/rune` git pins (40-char rev). Skip it for `--path` and custom `--git`.
 - `[android].package = "app"` is required on desktop+Android scaffolds because the root `[package]` is `desktop`.
 - `--platforms web` emits a wasm `cdylib`, wasm-only `wasm-bindgen`, and `start()`. `--yes` without `--platforms` stays `desktop,android`.
+- `create-rune-app generate <id>` writes kit usage modules and recipes under the app `ui/` tree. `--list` / `--force` / `--path` apply to generate; scaffold `--path` remains the local Rune checkout.
 
 ## Current work
 
-- Keep scaffolded layout, Android manifest, `rune.toml` `[android]` paths, web `start()` / `wasm-bindgen`, and `.rune-pin.json` aligned with current Rune (`dev`), `rune android` / `rune bundle`, and `WEB.md`.
+- Keep scaffolded layout, Android manifest, `rune.toml` `[android]` paths, web `start()` / `wasm-bindgen`, `.rune-pin.json`, and `generate` kit/recipe templates aligned with current Rune (`dev`), `rune android` / `rune bundle`, and `WEB.md`.
 
 ## Learned preferences
 
